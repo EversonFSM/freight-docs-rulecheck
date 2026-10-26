@@ -41,6 +41,8 @@ export type ExtractedDoc = {
   freight_legs: { description: string | null; value: number | null }[];
   referenced_documents: string[];
   nfe_access_keys: string[];
+  packaging_description?: string | null;
+  packages?: { kind: string | null; quantity: number | null; description: string | null }[];
   items: ExtractedItem[];
 };
 
