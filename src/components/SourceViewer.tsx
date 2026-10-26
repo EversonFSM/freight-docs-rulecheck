@@ -34,7 +34,7 @@ function PdfPane({ doc, active, onBoxes }: { doc: SourceDoc; active: number | nu
           const viewport = page.getViewport({ scale: 1.5 });
           const canvas = document.createElement("canvas");
           canvas.width = viewport.width; canvas.height = viewport.height;
-          await page.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise;
+          await page.render({ canvasContext: canvas.getContext("2d")!, viewport }).promise;
           const text = await page.getTextContent();
           for (const item of text.items) {
             if (!("str" in item) || !item.str.trim()) continue;
@@ -51,7 +51,7 @@ function PdfPane({ doc, active, onBoxes }: { doc: SourceDoc; active: number | nu
         setPages(out); setBoxes(found); setState("ready");
         onBoxes(doc.fields.map((_, i) => found.filter((b) => b.field === i).length));
       } catch (err) {
-        document.title = "PDFERR " + String((err as Error)?.message ?? err);
+        console.warn("PDF preview failed", err);
         if (!cancelled) setState("error");
       }
     })();
