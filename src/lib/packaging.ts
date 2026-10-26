@@ -30,7 +30,7 @@ export function parsePackageText(text: string | null | undefined): Partial<Recor
   const re = /(\d+(?:[.,]\d+)?)\s*(?:\(\w+\)\s*)?([a-z]+(?:\s+[a-z]+)?)/g;
   for (const m of t.matchAll(re)) {
     const kind = classifyPackage(m[2]);
-    if (kind === "other") continue;
+    if (kind === "other" && !/^(volumes?|vol|bultos?|embalage(m|ns)|unidades?|packages?|pkgs?)\b/.test(m[2])) continue;
     out[kind] = (out[kind] ?? 0) + Number(m[1].replace(",", "."));
   }
   for (const [kind, p] of PATTERNS) if (out[kind] == null && p.test(t)) out[kind] = NaN; // mentioned without count
