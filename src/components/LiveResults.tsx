@@ -7,6 +7,7 @@ import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
+import { SourceViewer, type SourceDoc, type SourceField } from "@/components/SourceViewer";
 
 type St = "ok" | "div" | "warn";
 const Badge = ({ s, children }: { s: St; children?: ReactNode }) => {
@@ -30,7 +31,7 @@ const worst = (a: St[]): St => (a.includes("div") ? "div" : a.includes("warn") ?
 type Finding = { s: St; t: string; d: string; a: string };
 type CrtField = { campo: number; nome: string; atual: string; sugerido: string; motivo: string; status: St };
 
-export function LiveResults({ extractions, errors, onReset }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void }) {
+export function LiveResults({ extractions, errors, onReset, files = [] }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; files?: (File | null)[] }) {
   const rules = useIncotermRules();
   const by = (k: DocKey) => extractions.filter((e) => e.docType === k).map((e) => e.data);
   const inv = by("invoice"), pl = by("packing"), crtDocs = by("crt"), nf = by("nf"), due = by("due");
@@ -109,6 +110,32 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: `Soma = Campo 15 (${fCur} ${n(crt.freight_total, 2)}) · trecho internacional = Campo 19 (${fCur} ${n(crt.freight_external, 2)})`, motivo: [sFreightTotal !== "ok" && (legsSum == null || crt.freight_total == null ? "Valores de frete não informados para conferir a soma com o Campo 15." : "A soma dos trechos do Campo 22 não bate com o Campo 15."), sFreightExt !== "ok" && (intlLeg?.value == null || crt.freight_external == null ? "Trecho internacional ou Campo 19 não informado." : "O trecho internacional difere do Campo 19.")].filter(Boolean).join(" "), status: sFreight },
   ] : [];
 
+  // Campos auditados por documento, para o visualizador lado a lado
+  const num = (label: string, v: number | null, s: St, expected?: number | null, d = 2): SourceField => ({ label, value: n(v, d), expected: expected === undefined ? undefined : n(expected, d), s: v == null ? "warn" : s, terms: v == null ? [] : [{ kind: "num", v }] });
+  const txt = (label: string, v: string | null | undefined, s: St, expected?: string): SourceField => ({ label, value: v || "—", expected, s: v ? s : "warn", terms: v ? [{ kind: "text", v }] : [] });
+  const sourceDocs: SourceDoc[] = extractions.map((e, i) => {
+    const d = e.data, f: SourceField[] = [];
+    const refSt: St = e.docType === "invoice" || e.docType === "packing" ? (d.doc_number && missingRefs.includes(d.doc_number) ? "warn" : "ok") : "ok";
+    f.push(txt("Número do documento", d.doc_number, refSt, refSt === "ok" ? undefined : "Referenciado no Campo 17 do CRT"));
+    if (e.docType === "invoice") f.push(num(`Valor total (${d.currency ?? currency})`, d.total_value, worst([sValCrt, dueDoc ? sValDue : "ok"]), crt?.total_value ?? dueDoc?.total_value), txt("Incoterm", d.incoterm, sInc, incoterms.join(" / ")));
+    if (e.docType === "packing") f.push(num("Peso bruto (kg)", d.gross_weight_kg, sGross, null, 3), num("Peso líquido (kg)", d.net_weight_kg, sNet, null, 3), num("Volumes", d.volumes, sVol, null, 0), num("Cubagem (m³)", d.cbm, sCbm, null, 3), txt("Transportadora", d.carrier, sCarrier, crt?.carrier ?? undefined));
+    if (e.docType === "crt") f.push(
+      num("Campo 12 · Peso bruto (kg)", d.gross_weight_kg, sGross, plGross, 3), num("Campo 12 · Peso líquido (kg)", d.net_weight_kg, sNet, plNet, 3),
+      num("Campo 11 · Volumes", d.volumes, sVol, plVol, 0), num("Campo 13 · Cubagem (m³)", d.cbm, sCbm, plCbm, 3),
+      num(`Campo 14 · Valor (${d.currency ?? ""})`, d.total_value, sValCrt, invVal), txt("Incoterm", d.incoterm, sInc, incoterms.join(" / ")),
+      txt("Campo 3 · Transportador", d.carrier, sCarrier, plCarriers.join(", ")),
+      num("Campo 15 · Frete total", d.freight_total, sFreightTotal, legsSum), num("Campo 19 · Frete externo", d.freight_external, sFreightExt, intlLeg?.value ?? null));
+    if (e.docType === "due") f.push(num("Valor total", d.total_value, sValDue, invVal), num("Peso bruto (kg)", d.gross_weight_kg, cmp(d.gross_weight_kg, plGross), plGross, 3), txt("Incoterm", d.incoterm, sInc, incoterms.join(" / ")), ...d.nfe_access_keys.map((k) => txt("Chave NF-e vinculada", k, nfKeys.has(k.replace(/\D/g, "")) ? "ok" : sLink)));
+    if (e.docType === "nf") f.push(num("Valor total (R$)", d.total_value_brl ?? d.total_value, nfBrl != null && invVal ? "ok" : "warn"), ...d.nfe_access_keys.map((k) => txt("Chave de acesso NF-e", k, dueKeys.has(k.replace(/\D/g, "")) ? "ok" : sLink, "Presente na DU-E")));
+    for (const it of d.items) {
+      const row = items.find((r) => r.ncm && ncmKey(r.ncm) === ncmKey(it.ncm));
+      if (!row || row.s === "ok") continue;
+      f.push({ label: `Item NCM ${it.ncm}`, value: `${n(it.quantity)} ${it.unit ?? ""} · ${it.description ?? ""}`.trim(), expected: row.qty.invoice != null ? `${n(row.qty.invoice)} (Invoice)` : undefined, s: row.s, terms: [{ kind: "text", v: it.ncm ?? "" }, ...(it.quantity != null ? [{ kind: "num" as const, v: it.quantity }] : [])] });
+    }
+    f.sort((a, b) => ({ div: 0, warn: 1, ok: 2 })[a.s] - ({ div: 0, warn: 1, ok: 2 })[b.s]);
+    return { id: `${i}-${e.fileName}`, docType: e.docType, label: LABEL[e.docType], fileName: e.fileName, file: files[i] ?? null, fields: f };
+  });
+
   const findings: Finding[] = [];
   const add = (s: St, t: string, d: string, a: string) => findings.push({ s, t, d, a });
   add(hazards.status, "Produtos perigosos — Número da ONU e Classe de Risco", hazards.detail, hazards.action);
@@ -153,7 +180,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
 
       <div className="mb-4 flex items-start gap-2 rounded-md border border-success/30 bg-success/5 p-3 text-xs">
         <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
-        <span>{extractions.length} arquivo(s) processado(s) em memória e descartado(s) imediatamente. Nenhum arquivo foi armazenado.</span>
+        <span>{extractions.length} arquivo(s) processado(s) em memória no servidor e descartado(s) imediatamente. Os originais ficam só nesta aba para a comparação abaixo.</span>
       </div>
       {errors.length > 0 && (
         <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
@@ -171,6 +198,8 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
           </div>
         ))}
       </div>
+
+      <SourceViewer docs={sourceDocs} />
 
       <div className="mt-6 rounded-lg border bg-card">
         <div className="flex items-center gap-2 border-b px-5 py-3"><Truck className="h-4 w-4 text-primary" /><h3 className="font-bold">Dados do Transporte</h3><span className="ml-2 font-mono text-xs text-muted-foreground">extraído do CRT {crt?.doc_number ?? "—"}</span></div>

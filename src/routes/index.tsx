@@ -379,10 +379,10 @@ function Results({ onReset }: { onReset: () => void }) {
 function Index() {
   const [files, setFiles] = useState<Partial<Record<DocKey, File[]>>>({});
   const [phase, setPhase] = useState<"idle" | "loading" | "done">("idle");
-  const [live, setLive] = useState<{ extractions: FileExtraction[]; errors: string[] } | null>(null);
+  const [live, setLive] = useState<{ extractions: FileExtraction[]; files: File[]; errors: string[] } | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const busy = useRef(false);
-  const completed = useRef<FileExtraction[]>([]);
+  const completed = useRef<{ result: FileExtraction; file: File }[]>([]);
   const [pending, setPending] = useState<ExtractionJob[]>([]);
   const [retryMessage, setRetryMessage] = useState("");
   const [resumeAt, setResumeAt] = useState(0);
@@ -411,13 +411,13 @@ function Index() {
     }
     setProgress({ done: 0, total: jobs.length });
     const result = await runExtractionQueue(jobs, { onProgress: (done, message) => { setProgress({ done, total: jobs.length }); setRetryMessage(message); } });
-    completed.current.push(...result.completed.map((c) => c.result));
+    completed.current.push(...result.completed.map((c) => ({ result: c.result, file: c.job.file })));
     const permanent = [...(resume ? retainedErrors : []), ...result.failures.filter((f) => !f.resumable).map((f) => `${f.job.file.name}: ${f.message}`)];
     setRetainedErrors(permanent);
     setPending(result.pending); setResumeAt(result.resumeAt); setRetryMessage("");
-    // Only pending files remain in browser memory; successful files are released.
+    // Pending files stay for resume; completed originals stay in this tab only for the side-by-side viewer.
     setFiles(Object.fromEntries(DOCS.map((d) => [d.key, result.pending.filter((j) => j.docType === d.key).map((j) => j.file)])));
-    setLive({ extractions: [...completed.current], errors: [...permanent, ...result.failures.filter((f) => f.resumable).map((f) => `${f.job.file.name}: ${f.message}`), ...(result.pending.length ? [`Conferência incompleta: ${result.pending.length} arquivo(s) aguardando retomada.`] : [])] });
+    setLive({ files: completed.current.map((c) => c.file), extractions: completed.current.map((c) => c.result), errors: [...permanent, ...result.failures.filter((f) => f.resumable).map((f) => `${f.job.file.name}: ${f.message}`), ...(result.pending.length ? [`Conferência incompleta: ${result.pending.length} arquivo(s) aguardando retomada.`] : [])] });
     setPhase("done");
     busy.current = false;
   };
@@ -440,7 +440,7 @@ function Index() {
 
         <div className="mt-6 flex items-start gap-3 rounded-lg border border-primary/30 bg-accent p-4 text-sm text-accent-foreground">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
-          <p><b>Privacidade:</b> o servidor processa os arquivos apenas em memória, sem gravá-los. Arquivos pendentes ficam somente nesta aba para retomada e são descartados ao iniciar nova conferência ou fechar a aba.</p>
+          <p><b>Privacidade:</b> o servidor processa os arquivos apenas em memória, sem gravá-los. Os originais ficam somente nesta aba, para retomada e para a comparação lado a lado, e são descartados ao iniciar nova conferência ou fechar a aba.</p>
         </div>
 
         <AuditRules />
@@ -474,7 +474,7 @@ function Index() {
             <p className="text-xs text-muted-foreground">Invoice · Packing List · CRT · NF-e · DU-E</p>
           </div>
         )}
-        {phase === "done" && (live ? <LiveResults extractions={live.extractions} errors={live.errors} onReset={reset} /> : <Results onReset={reset} />)}
+        {phase === "done" && (live ? <LiveResults files={live.files} extractions={live.extractions} errors={live.errors} onReset={reset} /> : <Results onReset={reset} />)}
       </main>
     </div>
   );
