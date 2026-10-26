@@ -50,7 +50,8 @@ function PdfPane({ doc, active, onBoxes }: { doc: SourceDoc; active: number | nu
         if (cancelled) return;
         setPages(out); setBoxes(found); setState("ready");
         onBoxes(doc.fields.map((_, i) => found.filter((b) => b.field === i).length));
-      } catch {
+      } catch (err) {
+        console.error("pdf preview failed", err);
         if (!cancelled) setState("error");
       }
     })();
@@ -124,7 +125,7 @@ export function SourceViewer({ docs }: { docs: SourceDoc[] }) {
                   {isPdf && counts.length > 0 && <span className="ml-auto font-normal text-muted-foreground">{counts[i] ? `${counts[i]} trecho(s)` : "não localizado no PDF"}</span>}
                 </span>
                 <span className="mt-1 block font-mono text-sm">{f.value}</span>
-                {f.expected && f.s !== "ok" && <span className="mt-0.5 block text-xs text-muted-foreground">Esperado: <span className="font-mono text-foreground">{f.expected}</span></span>}
+                {f.expected && f.expected !== "—" && f.s !== "ok" && <span className="mt-0.5 block text-xs text-muted-foreground">Esperado: <span className="font-mono text-foreground">{f.expected}</span></span>}
               </button>
             </li>
           ))}
