@@ -6,4 +6,5 @@
 - [x] Extração fixada exclusivamente na IA do Lovable (chamada direta ao Gemini e GEMINI_API_KEY removidas).
 - [ ] Conferir no painel os dados de um lote completo de uploads reais com a chave do Gemini.
 - [x] Extrair Número da ONU e Classe de Risco e conciliar as declarações dos documentos com alertas e retificação do CRT, sem presumir carga não perigosa por ausência de dados; 25 testes passaram e dois PDFs fictícios foram extraídos pelo Gemini na tela, confirmando conflito ONU 1203 / classes 3 e 6.1.- [x] Visualizador lado a lado: PDF original com destaque dos campos divergentes apontados na auditoria (verificado com CRT de exemplo e extração simulada).
+- [x] Conferir espécie das embalagens (PL x Campo 11 do CRT) com alertas, guia e visualizador; 30 testes passaram.
 - [ ] Visualização lado a lado para arquivos XML (NF-e/DU-E).
