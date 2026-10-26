@@ -4,7 +4,7 @@ import type { DocKey } from "@/lib/extraction-schema";
 import { textMatches, type HighlightTerm } from "@/lib/source-highlights";
 
 export type SourceStatus = "ok" | "div" | "warn";
-export type SourceField = { label: string; value: string; expected?: string; s: SourceStatus; terms: HighlightTerm[] };
+export type SourceField = { label: string; value: string; expected?: string | undefined; s: SourceStatus; terms: HighlightTerm[] };
 export type SourceDoc = { id: string; docType: DocKey; label: string; fileName: string; file: File | null; fields: SourceField[] };
 
 type Box = { page: number; left: number; top: number; width: number; height: number; field: number };
