@@ -51,7 +51,7 @@ function PdfPane({ doc, active, onBoxes }: { doc: SourceDoc; active: number | nu
         setPages(out); setBoxes(found); setState("ready");
         onBoxes(doc.fields.map((_, i) => found.filter((b) => b.field === i).length));
       } catch (err) {
-        (window as unknown as { __pdfErr?: string }).__pdfErr = String((err as Error)?.stack ?? err);
+        document.title = "PDFERR " + String((err as Error)?.message ?? err);
         if (!cancelled) setState("error");
       }
     })();
