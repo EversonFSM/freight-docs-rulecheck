@@ -10,7 +10,7 @@ export function numberVariants(v: number): string[] {
     if (Math.abs(Number(v.toFixed(d)) - v) > 1e-9) continue;
     for (let dd = d; dd <= Math.max(d, 3); dd++) {
       const fixed = Math.abs(v).toFixed(dd);
-      const [int, dec] = fixed.split(".");
+      const [int = "", dec] = fixed.split(".");
       const grouped = (sep: string) => int.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
       const tail = (s: string) => (dec ? s + dec : "");
       out.add(grouped(".") + tail(","));
