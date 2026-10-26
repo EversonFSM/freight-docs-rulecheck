@@ -6,6 +6,8 @@ const SYSTEM_PROMPT =
 
 const DANGEROUS_GOODS_PROMPT = " Para produtos perigosos, extraia 'un_number' (Número da ONU, quatro dígitos em string, preservando zeros à esquerda) e 'risk_class' (Classe de Risco, incluindo divisão, ex.: '3' ou '6.1') por item, mantendo cada par associado à mercadoria correta. No nível do documento, preencha esses campos apenas quando houver uma declaração geral inequívoca; se houver múltiplos pares, deixe os campos gerais null e registre cada par nos itens. No CRT, procure a declaração de mercadorias no Campo 11 e eventuais observações. Não deduza ONU ou classe pelo NCM, descrição ou conhecimento externo; ausência de declaração não significa carga não perigosa. Use null se ausente. Não confunda classe com grupo de embalagem, risco subsidiário ou código NCM.";
 
+const PACKAGING_PROMPT = " Embalagens: 'packaging_description' é o texto literal que descreve a quantidade e a espécie dos volumes (no CRT, a parte do Campo 11 sobre volumes/embalagens, ex.: '24 pallets de madeira'; no Packing List, o resumo de embalagens). 'packages' lista cada espécie declarada com 'kind' (ex.: pallet, IBC, tambor, caixa, saco), 'quantity' e 'description' (ex.: { kind: 'IBC', quantity: 6 }). Registre subunidades separadamente (pallets, IBCs/contêineres, tambores, caixas) exatamente como no documento; não converta nem generalize espécies e não some espécies distintas numa só.";
+
 const MAX_BYTES = 15 * 1024 * 1024;
 const DOC_NAMES: Record<string, string> = {
   invoice: "Commercial Invoice (fatura comercial)",
@@ -30,6 +32,8 @@ const SCHEMA = {
     freight_legs: { type: "array", items: { type: "object", additionalProperties: false, properties: { description: S, value: N }, required: ["description", "value"] } },
     referenced_documents: { type: "array", items: { type: "string" } },
     nfe_access_keys: { type: "array", items: { type: "string" } },
+    packaging_description: S,
+    packages: { type: "array", items: { type: "object", additionalProperties: false, properties: { kind: S, quantity: N, description: S }, required: ["kind", "quantity", "description"] } },
     items: {
       type: "array",
       items: {
@@ -44,7 +48,7 @@ const SCHEMA = {
     "un_number", "risk_class",
     "doc_number", "issue_date", "exporter", "importer", "carrier", "vehicle_plate", "incoterm", "currency",
     "total_value", "total_value_brl", "gross_weight_kg", "net_weight_kg", "volumes", "cbm", "origin",
-    "destination", "customs_exit", "customs_border", "itinerary", "freight_currency", "freight_payment", "freight_total", "freight_external", "freight_legs", "referenced_documents", "nfe_access_keys", "items",
+    "destination", "customs_exit", "customs_border", "itinerary", "freight_currency", "freight_payment", "freight_total", "freight_external", "freight_legs", "referenced_documents", "nfe_access_keys", "packaging_description", "packages", "items",
   ],
 };
 
@@ -102,7 +106,7 @@ export const Route = createFileRoute("/api/extract")({
             model: "google/gemini-3.8-flash",
             stream: true,
             store: false,
-            messages: [{ role: "system", content: SYSTEM_PROMPT + DANGEROUS_GOODS_PROMPT }, { role: "user", content }],
+            messages: [{ role: "system", content: SYSTEM_PROMPT + DANGEROUS_GOODS_PROMPT + PACKAGING_PROMPT }, { role: "user", content }],
             response_format: { type: "json_schema", json_schema: { name: "documento_comex", strict: true, schema: SCHEMA } },
           }),
         }).catch(() => null);

@@ -7,6 +7,7 @@ import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
+import { reconcilePackaging } from "@/lib/packaging";
 import { SourceViewer, type SourceDoc, type SourceField } from "@/components/SourceViewer";
 
 type St = "ok" | "div" | "warn";
@@ -51,6 +52,8 @@ export function LiveResults({ extractions, errors, onReset, files = [] }: { extr
   const sNet = cmp(plNet, crt?.net_weight_kg ?? null);
   const sVol = cmp(plVol, crt?.volumes ?? null);
   const sCbm = cmp(plCbm, crt?.cbm ?? null);
+  const pack = reconcilePackaging(pl, crt);
+  const sPack = pack.status;
   const sValCrt = cmp(invVal, crt?.total_value ?? null);
   const sValDue = cmp(invVal, dueDoc?.total_value ?? null);
   const sInc: St = incoterms.length === 0 ? "warn" : incoterms.length === 1 ? "ok" : "div";
@@ -100,7 +103,7 @@ export function LiveResults({ extractions, errors, onReset, files = [] }: { extr
   // Guia de retificação
   const fields: CrtField[] = crt ? [
     { campo: 3, nome: "Transportador", atual: crt.carrier ?? "—", sugerido: sCarrier === "ok" ? crt.carrier ?? "—" : `Validar entre ${[crt.carrier, ...plCarriers].filter(Boolean).join(" e ")}`, motivo: "Transportadora do CRT difere da indicada nos romaneios.", status: sCarrier },
-    { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}`, sugerido: `${n(plVol)} volumes — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${hazards.status !== "ok" ? hazards.detail : ""}`, status: worst([sVol, hazards.status, items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
+    { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes (${pack.crText}) — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}`, sugerido: `${n(plVol)} volumes (${pack.suggested}) — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${sPack !== "ok" ? pack.detail + " " : ""}${hazards.status !== "ok" ? hazards.detail : ""}`, status: worst([sVol, sPack, hazards.status, items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
     { campo: 12, nome: "Peso Bruto e Peso Líquido (kg)", atual: `P.B. ${n(crt.gross_weight_kg, 3)} kg · P.L. ${n(crt.net_weight_kg, 3)} kg`, sugerido: `P.B. ${n(plGross, 3)} kg · P.L. ${n(plNet, 3)} kg`, motivo: "Pesos divergem da soma dos Packing Lists.", status: worst([sGross, sNet]) },
     { campo: 13, nome: "Volume em m³ (Cubagem)", atual: `${n(crt.cbm, 5)} m³`, sugerido: `${n(plCbm, 5)} m³`, motivo: "Cubagem diverge da soma dos Packing Lists.", status: sCbm },
     { campo: 14, nome: "Valor da Mercadoria e Moeda (Incoterm)", atual: `${crt.incoterm ?? "—"} ${crt.currency ?? ""} ${n(crt.total_value, 2)}`, sugerido: `${incoterms[0] ?? "—"} ${currency} ${n(invVal, 2)}`, motivo: "Valor/Incoterm diverge das faturas.", status: worst([sValCrt, sInc]) },
@@ -118,10 +121,10 @@ export function LiveResults({ extractions, errors, onReset, files = [] }: { extr
     const refSt: St = e.docType === "invoice" || e.docType === "packing" ? (d.doc_number && missingRefs.includes(d.doc_number) ? "warn" : "ok") : "ok";
     f.push(txt("Número do documento", d.doc_number, refSt, refSt === "ok" ? undefined : "Referenciado no Campo 17 do CRT"));
     if (e.docType === "invoice") f.push(num(`Valor total (${d.currency ?? currency})`, d.total_value, worst([sValCrt, dueDoc ? sValDue : "ok"]), crt?.total_value ?? dueDoc?.total_value), txt("Incoterm", d.incoterm, sInc, incoterms.join(" / ")));
-    if (e.docType === "packing") f.push(num("Peso bruto (kg)", d.gross_weight_kg, sGross, null, 3), num("Peso líquido (kg)", d.net_weight_kg, sNet, null, 3), num("Volumes", d.volumes, sVol, null, 0), num("Cubagem (m³)", d.cbm, sCbm, null, 3), txt("Transportadora", d.carrier, sCarrier, crt?.carrier ?? undefined));
+    if (e.docType === "packing") f.push(num("Peso bruto (kg)", d.gross_weight_kg, sGross, null, 3), num("Peso líquido (kg)", d.net_weight_kg, sNet, null, 3), num("Volumes", d.volumes, sVol, null, 0), txt("Espécie das embalagens", d.packaging_description, sPack, sPack === "ok" ? undefined : `CRT: ${pack.crText}`), num("Cubagem (m³)", d.cbm, sCbm, null, 3), txt("Transportadora", d.carrier, sCarrier, crt?.carrier ?? undefined));
     if (e.docType === "crt") f.push(
       num("Campo 12 · Peso bruto (kg)", d.gross_weight_kg, sGross, plGross, 3), num("Campo 12 · Peso líquido (kg)", d.net_weight_kg, sNet, plNet, 3),
-      num("Campo 11 · Volumes", d.volumes, sVol, plVol, 0), num("Campo 13 · Cubagem (m³)", d.cbm, sCbm, plCbm, 3),
+      num("Campo 11 · Volumes", d.volumes, sVol, plVol, 0), txt("Campo 11 · Espécie das embalagens", d.packaging_description, sPack, pack.plText), num("Campo 13 · Cubagem (m³)", d.cbm, sCbm, plCbm, 3),
       num(`Campo 14 · Valor (${d.currency ?? ""})`, d.total_value, sValCrt, invVal), txt("Incoterm", d.incoterm, sInc, incoterms.join(" / ")),
       txt("Campo 3 · Transportador", d.carrier, sCarrier, plCarriers.join(", ")),
       num("Campo 15 · Frete total", d.freight_total, sFreightTotal, legsSum), num("Campo 19 · Frete externo", d.freight_external, sFreightExt, intlLeg?.value ?? null));
@@ -143,6 +146,7 @@ export function LiveResults({ extractions, errors, onReset, files = [] }: { extr
   if (crt) {
     add(worst([sGross, sNet]), "Pesos bruto e líquido", `CRT: P.B. ${n(crt.gross_weight_kg, 3)} / P.L. ${n(crt.net_weight_kg, 3)} kg · Romaneios: ${n(plGross, 3)} / ${n(plNet, 3)} kg.`, worst([sGross, sNet]) === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 12 ou o romaneio divergente.");
     add(worst([sVol, sCbm]), "Volumes e cubagem", `CRT: ${n(crt.volumes)} vol / ${n(crt.cbm, 3)} m³ · Romaneios: ${n(plVol)} vol / ${n(plCbm, 3)} m³.`, worst([sVol, sCbm]) === "ok" ? "Nenhuma ação necessária." : "Retificar os Campos 11/13.");
+    add(sPack, "Espécie das embalagens: Packing List x Campo 11", pack.detail, pack.action);
     add(sValCrt, "Valor da mercadoria", `Faturas: ${currency} ${n(invVal, 2)} · CRT: ${crt.currency ?? ""} ${n(crt.total_value, 2)}.`, sValCrt === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 14.");
     add(sCarrier, "Transportadora", `CRT: ${crt.carrier ?? "—"} · Romaneios: ${plCarriers.join(", ") || "—"}.`, sCarrier === "ok" ? "Nenhuma ação necessária." : "Confirmar a transportadora responsável.");
     add(sRefs, "Documentos anexos (Campo 17)", missingRefs.length ? `Não referenciados no CRT: ${missingRefs.join(", ")}.` : "Todas as faturas e romaneios estão referenciados.", missingRefs.length ? "Incluir as referências no Campo 17." : "Nenhuma ação necessária.");
@@ -171,6 +175,7 @@ export function LiveResults({ extractions, errors, onReset, files = [] }: { extr
     { l: "Peso bruto (kg)", cons: n(plGross, 3), crt: n(crt?.gross_weight_kg, 3), due: n(dueDoc?.gross_weight_kg, 3), s: sGross },
     { l: "Peso líquido (kg)", cons: n(plNet, 3), crt: n(crt?.net_weight_kg, 3), due: n(dueDoc?.net_weight_kg, 3), s: sNet },
     { l: "Volumes", cons: n(plVol), crt: n(crt?.volumes), due: n(dueDoc?.volumes), s: sVol },
+    { l: "Espécie das embalagens", cons: pack.plText, crt: pack.crText, due: "—", s: sPack },
     { l: "Cubagem (m³)", cons: n(plCbm, 3), crt: n(crt?.cbm, 3), due: "—", s: sCbm },
   ];
 
