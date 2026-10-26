@@ -1,13 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createLovableAiGatewayRunIdFetch, getLovableAiGatewayRunId, getLovableAiGatewayResponseHeaders } from "@/lib/server/run-id";
-import { toGeminiSchema } from "@/lib/gemini-schema";
 
 const SYSTEM_PROMPT =
   "Você é um auditor de comércio exterior rodoviário (Mercosul). Extraia fielmente os dados do documento. Números em formato decimal JSON (ponto como separador decimal; converta '1.234,56' para 1234.56). Pesos sempre em kg, cubagem em m³. NCM no formato 0000.00.00. Use null quando o dado não constar; nunca invente. 'referenced_documents' lista números de faturas, romaneios, NF-e, DU-E citados. 'nfe_access_keys' lista chaves de acesso de 44 dígitos encontradas. Em NF-e, 'total_value_brl' é o valor total em reais. 'carrier' é a transportadora. Para CRT: 'customs_exit'/'customs_border' vêm do Campo 18 (aduana de saída/fronteira); 'freight_total' é o total do Campo 15 (frete/custos a pagar); 'freight_external' é o Campo 19 (frete externo, da fronteira ao destino); 'freight_legs' lista cada trecho de frete do Campo 22 (ex.: trecho nacional até a fronteira, trecho internacional) com seu valor; 'freight_payment' é 'collect' se o frete é a pagar no destino (Freight Collect / por conta do destinatário) ou 'prepaid' se pago na origem (Freight Prepaid / remetente), conforme Campos 15/19; 'itinerary' resume o texto do Campo 22. O Campo 22 é memória de cálculo do frete, não rota aduaneira. Fora do CRT, deixe os campos de frete null/vazios.";
 
 const DANGEROUS_GOODS_PROMPT = " Para produtos perigosos, extraia 'un_number' (Número da ONU, quatro dígitos em string, preservando zeros à esquerda) e 'risk_class' (Classe de Risco, incluindo divisão, ex.: '3' ou '6.1') por item, mantendo cada par associado à mercadoria correta. No nível do documento, preencha esses campos apenas quando houver uma declaração geral inequívoca; se houver múltiplos pares, deixe os campos gerais null e registre cada par nos itens. No CRT, procure a declaração de mercadorias no Campo 11 e eventuais observações. Não deduza ONU ou classe pelo NCM, descrição ou conhecimento externo; ausência de declaração não significa carga não perigosa. Use null se ausente. Não confunda classe com grupo de embalagem, risco subsidiário ou código NCM.";
-
-const GEMINI_MODEL = "gemini-3.8-flash";
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const DOC_NAMES: Record<string, string> = {
@@ -64,9 +61,8 @@ export const Route = createFileRoute("/api/extract")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const geminiKey = process.env["GEMINI_API_KEY"];
         const apiKey = process.env["LOVABLE_API_KEY"];
-        if (!geminiKey && !apiKey) return json({ error: "Serviço de IA não configurado." }, 500);
+        if (!apiKey) return json({ error: "Serviço de IA não configurado." }, 500);
 
         let form: FormData | null = await request.formData().catch(() => null);
         const file = form?.get("file");
@@ -83,77 +79,6 @@ export const Route = createFileRoute("/api/extract")({
         // Conteúdo existe apenas nesta requisição, em memória; nada é gravado.
         let bytes: Uint8Array | null = new Uint8Array(await file.arrayBuffer());
 
-        if (geminiKey) {
-          // Caminho direto com a API do Google Gemini; a chave vive apenas no servidor.
-          const parts: unknown[] = [];
-          if (isXml) {
-            parts.push({ text: `Conteúdo XML do documento:\n${new TextDecoder().decode(bytes).slice(0, 300_000)}` });
-          } else {
-            parts.push({ inlineData: { mimeType: "application/pdf", data: toBase64(bytes) } });
-          }
-          bytes = null;
-          parts.push({ text: `Extraia os dados estruturados deste documento: ${DOC_NAMES[docType]}.` });
-
-          const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-            method: "POST",
-            signal: request.signal,
-            headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: SYSTEM_PROMPT + DANGEROUS_GOODS_PROMPT }] },
-              contents: [{ role: "user", parts }],
-              generationConfig: { responseMimeType: "application/json", responseSchema: toGeminiSchema(SCHEMA) },
-            }),
-          }).catch(() => null);
-          parts.length = 0;
-          if (!upstream) return json({ error: request.signal.aborted ? "Processamento interrompido." : "Conexão interrompida; o processamento pode ter ocorrido. Confirme antes de retomar.", retryable: false }, request.signal.aborted ? 499 : 502);
-
-          if (!upstream.ok) {
-            const msg = await upstream.text().catch(() => "");
-            console.error("Gemini API error", upstream.status);
-            let detailMessage = "";
-            let retryAfterSeconds: string | null = upstream.headers.get("Retry-After");
-            try {
-              const err = (JSON.parse(msg) as { error?: { message?: unknown; details?: { retryDelay?: unknown }[] } }).error;
-              detailMessage = typeof err?.message === "string" ? err.message : "";
-              for (const detail of err?.details ?? []) {
-                const retryDelay = typeof detail?.retryDelay === "string" ? detail.retryDelay : "";
-                const seconds = Number.parseFloat(retryDelay);
-                if (!retryAfterSeconds && retryDelay.endsWith("s") && Number.isFinite(seconds)) retryAfterSeconds = String(Math.ceil(seconds));
-              }
-            } catch { /* do not expose raw provider bodies */ }
-            const keyProblem = upstream.status === 401 || upstream.status === 403 || (upstream.status === 400 && /api[_ ]key|API_KEY_INVALID/i.test(detailMessage));
-            if (keyProblem) {
-              return json({ error: "Chave da API do Gemini inválida, revogada ou sem permissão. Cadastre uma nova chave nos segredos do projeto e retome os arquivos pendentes.", retryable: false, requiresOwnerAction: true }, 401);
-            }
-            if (upstream.status === 429) {
-              const headers = new Headers();
-              if (retryAfterSeconds) headers.set("Retry-After", retryAfterSeconds);
-              return json({ error: "Limite de uso da API do Gemini atingido; tente novamente em instantes.", retryable: true }, 429, headers);
-            }
-            if (upstream.status >= 500) return json({ error: "Serviço do Gemini temporariamente indisponível; tente novamente em instantes.", retryable: true }, 502);
-            return json({ error: "Falha ao processar o documento com o Gemini.", retryable: false }, 502);
-          }
-
-          const payload = (await upstream.json().catch(() => null)) as {
-            promptFeedback?: { blockReason?: string };
-            candidates?: { finishReason?: string; content?: { parts?: { text?: unknown }[] } }[];
-          } | null;
-          let out = "";
-          let blocked = Boolean(payload?.promptFeedback?.blockReason);
-          for (const candidate of payload?.candidates ?? []) {
-            for (const part of candidate.content?.parts ?? []) if (typeof part.text === "string") out += part.text;
-            if (candidate.finishReason && !["STOP", "MAX_TOKENS"].includes(candidate.finishReason)) blocked = true;
-          }
-          if (blocked) return json({ error: "A IA não conseguiu processar este documento.", retryable: false }, 422);
-          if (!out) return json({ error: "Resposta da IA inválida para este documento.", retryable: false }, 502);
-          try {
-            return json({ docType, fileName: file.name, data: JSON.parse(out) });
-          } catch {
-            return json({ error: "Resposta da IA inválida para este documento.", retryable: false }, 502);
-          }
-        }
-
-        if (!apiKey) return json({ error: "Serviço de IA não configurado." }, 500);
         const content: unknown[] = [];
         if (isXml) {
           content.push({ type: "text", text: `Conteúdo XML do documento:\n${new TextDecoder().decode(bytes).slice(0, 300_000)}` });
