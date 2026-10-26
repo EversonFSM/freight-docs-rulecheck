@@ -122,7 +122,7 @@ export function SourceViewer({ docs }: { docs: SourceDoc[] }) {
             <li key={f.label}>
               <button onClick={() => setActive(i)} className={`source-field ${active === i ? "source-field-active" : ""}`}>
                 <span className="flex items-center gap-2 text-xs font-semibold"><span className={`h-2 w-2 rounded-full ${dot[f.s]}`} />{f.label}
-                  {isPdf && counts.length > 0 && <span className="ml-auto font-normal text-muted-foreground">{counts[i] ? `${counts[i]} trecho(s)` : "não localizado no PDF"}</span>}
+                  {isPdf && counts.length > 0 && <span className="ml-auto font-normal text-muted-foreground">{!f.terms.length ? "sem valor extraído" : counts[i] ? `${counts[i]} trecho(s)` : "não localizado no PDF"}</span>}
                 </span>
                 <span className="mt-1 block font-mono text-sm">{f.value}</span>
                 {f.expected && f.expected !== "—" && f.s !== "ok" && <span className="mt-0.5 block text-xs text-muted-foreground">Esperado: <span className="font-mono text-foreground">{f.expected}</span></span>}
