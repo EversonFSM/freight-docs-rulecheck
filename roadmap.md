@@ -1,0 +1,8 @@
+- [x] Adicionar exportação nativa e identificação do laudo nos resultados reais e de demonstração.
+- [x] Preparar impressão A4 e verificar PDF da demonstração, exportação do estado real com falha de extração e teste existente.
+- [ ] Verificar laudo preenchido por upload real: bloqueado por créditos de IA esgotados no workspace.
+- [x] Implementar retomada controlada, preservar arquivos pendentes e não repetir extrações concluídas; 13 testes passaram e pausa/retomada por cota foi verificada na tela com respostas simuladas, sem consumir IA.
+- [x] Integrar Gemini à extração pelo Lovable AI, conforme escolha no formulário seguro.
+- [x] Integrar extração direta à API do Google Gemini via segredo GEMINI_API_KEY (chave nova cadastrada pelo formulário seguro), com fallback ao Lovable AI, erros de chave/cota mapeados e arquivos pendentes retomáveis; testado com PDF real (PL 879656052 extraído corretamente) e 19 testes passando.
+- [ ] Conferir no painel os dados de um lote completo de uploads reais com a chave do Gemini.
+- [x] Extrair Número da ONU e Classe de Risco e conciliar as declarações dos documentos com alertas e retificação do CRT, sem presumir carga não perigosa por ausência de dados; 25 testes passaram e dois PDFs fictícios foram extraídos pelo Gemini na tela, confirmando conflito ONU 1203 / classes 3 e 6.1.

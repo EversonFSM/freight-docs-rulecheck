@@ -8,3 +8,8 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+- Document extraction runs in the /api/extract server route: files are processed in memory per request and never stored, to keep commercial data private.
+- Document extraction calls the Google Gemini API directly (model gemini-3.8-flash, non-streaming generateContent with responseSchema) when GEMINI_API_KEY is set, falling back to streamed Lovable AI chat completions otherwise; keep provider credentials server-only and preserve the existing extraction contract.
+- Both demo and live results use ReportHeader and the audit-report print classes; keep PDF export in the native browser print flow so commercial results never need uploading to a PDF service.
+- Extraction retries belong only to the sequential browser queue: retry explicit transient 429/5xx responses with bounded backoff, honor Retry-After, pause the batch on credit/access blocks, and resume only pending files after user action; never automatically replay ambiguous connection/stream failures or store files outside tab memory.
+- Dangerous-goods reconciliation lives in a browser-safe pure module and compares explicit UN-number/risk-class pairs per item across documents; missing declarations remain unverified, so neither NCM nor absence can imply a non-dangerous load.

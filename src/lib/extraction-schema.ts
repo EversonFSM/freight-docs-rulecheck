@@ -1,0 +1,51 @@
+export type DocKey = "invoice" | "packing" | "crt" | "nf" | "due";
+
+export type ExtractedItem = {
+  un_number?: string | null;
+  risk_class?: string | null;
+  ncm: string | null;
+  description: string | null;
+  quantity: number | null;
+  unit: string | null;
+  gross_weight_kg: number | null;
+  net_weight_kg: number | null;
+  value: number | null;
+};
+
+export type ExtractedDoc = {
+  un_number?: string | null;
+  risk_class?: string | null;
+  doc_number: string | null;
+  issue_date: string | null;
+  exporter: string | null;
+  importer: string | null;
+  carrier: string | null;
+  vehicle_plate: string | null;
+  incoterm: string | null;
+  currency: string | null;
+  total_value: number | null;
+  total_value_brl: number | null;
+  gross_weight_kg: number | null;
+  net_weight_kg: number | null;
+  volumes: number | null;
+  cbm: number | null;
+  origin: string | null;
+  destination: string | null;
+  customs_exit: string | null;
+  customs_border: string | null;
+  itinerary: string | null;
+  freight_currency: string | null;
+  freight_payment: "collect" | "prepaid" | null;
+  freight_total: number | null;
+  freight_external: number | null;
+  freight_legs: { description: string | null; value: number | null }[];
+  referenced_documents: string[];
+  nfe_access_keys: string[];
+  items: ExtractedItem[];
+};
+
+export type FileExtraction = {
+  docType: DocKey;
+  fileName: string;
+  data: ExtractedDoc;
+};
