@@ -36,7 +36,8 @@ export function textMatches(text: string, term: HighlightTerm): boolean {
     while (i >= 0) {
       const before = compact[i - 1] ?? "", after = compact[i + s.length] ?? "";
       const nextIsDigit = /\d/.test(after) || (/[.,]/.test(after) && /\d/.test(compact[i + s.length + 1] ?? ""));
-      if (!/[\d.,]/.test(before) && !nextIsDigit) return true;
+      const prevIsDigit = /\d/.test(before) || (/[.,]/.test(before) && /\d/.test(compact[i - 2] ?? ""));
+      if (!prevIsDigit && !nextIsDigit) return true;
       i = compact.indexOf(s, i + 1);
     }
     return false;
