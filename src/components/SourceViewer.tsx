@@ -70,11 +70,11 @@ function PdfPane({ doc, active, onBoxes }: { doc: SourceDoc; active: number | nu
       {pages.map((pg, pi) => (
         <div key={pi} className="source-page" style={{ aspectRatio: `${pg.width} / ${pg.height}` }}>
           <img src={pg.canvas.toDataURL()} alt={`Página ${pi + 1} de ${doc.fileName}`} className="h-full w-full" />
-          {boxes.filter((b) => b.page === pi && (doc.fields[b.field].s !== "ok" || b.field === active)).map((b, i) => (
+          {boxes.filter((b) => b.page === pi && (doc.fields[b.field]?.s !== "ok" || b.field === active)).map((b, i) => (
             <span
               key={i}
               data-field={b.field}
-              className={`source-hl ${tone[doc.fields[b.field].s]} ${b.field === active ? "source-hl-active" : ""}`}
+              className={`source-hl ${tone[doc.fields[b.field]?.s ?? "ok"]} ${b.field === active ? "source-hl-active" : ""}`}
               style={{ left: `${(b.left / pg.width) * 100}%`, top: `${(b.top / pg.height) * 100}%`, width: `${(b.width / pg.width) * 100}%`, height: `${(b.height / pg.height) * 100}%` }}
             />
           ))}
@@ -91,7 +91,7 @@ export function SourceViewer({ docs }: { docs: SourceDoc[] }) {
   const [active, setActive] = useState<number | null>(null);
   const [counts, setCounts] = useState<number[]>([]);
   if (!usable.length) return null;
-  const doc = usable[Math.min(sel, usable.length - 1)];
+  const doc = usable[Math.min(sel, usable.length - 1)]!;
   const isPdf = !!doc.file && (doc.file.type === "application/pdf" || /\.pdf$/i.test(doc.fileName));
 
   return (
