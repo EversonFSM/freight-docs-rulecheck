@@ -8,6 +8,7 @@ import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-sche
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
 import { reconcilePackaging } from "@/lib/packaging";
+import { reconcileFreight, COUNTRY_NAME, LEG_LABEL } from "@/lib/borders";
 
 type St = "ok" | "div" | "warn";
 const Badge = ({ s, children }: { s: St; children?: ReactNode }) => {
@@ -65,13 +66,14 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const sCarrier: St = !crt?.carrier || !plCarriers.length ? "warn" : plCarriers.every((c) => norm(c).includes(norm(crt.carrier).slice(0, 6)) || norm(crt.carrier).includes(norm(c).slice(0, 6))) ? "ok" : "div";
 
   const customs = [crt?.customs_exit, crt?.customs_border].filter(Boolean).join(" / ");
-  const legs = (crt?.freight_legs ?? []).filter((l) => l.value != null);
-  const legsSum = legs.length ? legs.reduce((a, l) => a + (l.value ?? 0), 0) : null;
   const fCur = crt?.freight_currency ?? "";
-  const intlLeg = legs.find((l) => /internac|exter|fronteira\s*(a|ao|x)|destino/i.test(l.description ?? "")) ?? null;
-  const sFreightTotal: St = cmp(legsSum, crt?.freight_total ?? null);
-  const sFreightExt: St = cmp(intlLeg?.value ?? null, crt?.freight_external ?? null);
-  const sFreight = worst([sFreightTotal, sFreightExt]);
+  const fr = reconcileFreight({ legs: crt?.freight_legs ?? [], total: crt?.freight_total ?? null, external: crt?.freight_external ?? null, customs, itinerary: crt?.itinerary ?? null, currency: fCur });
+  const legs = fr.legs;
+  const legsSum = fr.sum;
+  const sFreightTotal: St = fr.totalStatus;
+  const sFreightExt: St = fr.externalStatus;
+  const sFreight: St = fr.status;
+  const borderTxt = `${fr.border.label}${fr.border.country ? ` — Brasil x ${COUNTRY_NAME[fr.border.country]}` : ""}`;
   const incCheck = evaluateIncoterm(inv[0]?.incoterm ?? dueDoc?.incoterm ?? crt?.incoterm ?? null, crt?.freight_payment ?? null, rules);
   const payTxt = crt?.freight_payment === "collect" ? "Freight Collect" : crt?.freight_payment === "prepaid" ? "Freight Prepaid" : "não identificado";
   const legsTxt = legs.map((l) => `${l.description ?? "Trecho"}: ${fCur} ${n(l.value, 2)}`).join(" + ") || "—";
