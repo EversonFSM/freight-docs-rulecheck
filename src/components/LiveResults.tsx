@@ -11,6 +11,7 @@ import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
 import { reconcileNfLink, nfLabel } from "@/lib/nfe-link";
 import { reconcilePackaging } from "@/lib/packaging";
 import { reconcileFreight, COUNTRY_NAME, LEG_LABEL } from "@/lib/borders";
+import { buildRectificationDraft } from "@/lib/rectification-draft";
 
 type St = "ok" | "div" | "warn";
 const Badge = ({ s, children }: { s: St; children?: ReactNode }) => {
@@ -273,7 +274,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
 function RectGuide({ crtNumber, title, fields }: { crtNumber: string; title: string; fields: CrtField[] }) {
   const [copied, setCopied] = useState(false);
   const pending = fields.filter((f) => f.status !== "ok");
-  const text = ["MINUTA DE RETIFICAÇÃO — CRT Nº " + crtNumber, "Carga: " + title, "", ...pending.map((f) => `CAMPO ${f.campo} — ${f.nome}\n  DE: ${f.atual}\n  PARA: ${f.sugerido}\n  JUSTIFICATIVA: ${f.motivo}`), "", "Solicita-se validar as divergências e retificar os campos acima antes da apresentação da carga no recinto aduaneiro."].join("\n");
+  const text = buildRectificationDraft({ crtNumber, title, fields });
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); } catch {
       const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
