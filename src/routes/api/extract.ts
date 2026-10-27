@@ -34,6 +34,8 @@ const SCHEMA = {
     freight_legs: { type: "array", items: { type: "object", additionalProperties: false, properties: { description: S, value: N }, required: ["description", "value"] } },
     referenced_documents: { type: "array", items: { type: "string" } },
     nfe_access_keys: { type: "array", items: { type: "string" } },
+    nfe_series: S,
+    nfe_refs: { type: "array", items: { type: "object", additionalProperties: false, properties: { number: S, series: S }, required: ["number", "series"] } },
     packaging_description: S,
     packages: { type: "array", items: { type: "object", additionalProperties: false, properties: { kind: S, quantity: N, description: S }, required: ["kind", "quantity", "description"] } },
     items: {
