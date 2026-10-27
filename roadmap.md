@@ -7,7 +7,8 @@
 - [ ] Conferir no painel os dados de um lote completo de uploads reais com a chave do Gemini.
 - [x] Extrair Número da ONU e Classe de Risco e conciliar as declarações dos documentos com alertas e retificação do CRT, sem presumir carga não perigosa por ausência de dados; 25 testes passaram e dois PDFs fictícios foram extraídos pelo Gemini na tela, confirmando conflito ONU 1203 / classes 3 e 6.1.- [x] Visualizador lado a lado: PDF original com destaque dos campos divergentes apontados na auditoria (verificado com CRT de exemplo e extração simulada).
 - [x] Conferir espécie das embalagens (PL x Campo 11 do CRT) com alertas, guia e visualizador; 30 testes passaram.
-- [ ] Visualização lado a lado para arquivos XML (NF-e/DU-E).
+- [ ] Visualização lado a lado para arquivos XML (NF-e/DU-E). — sem efeito: o visualizador lado a lado foi removido por pedido do usuário.
 - [x] Fronteiras Brasil x Mercosul/associados e conferência do frete (Campos 15, 18, 19 e 22); 34 testes passaram.
 - [x] Vínculo NF-e x DU-E apenas por número e série; 39 testes passaram.
 - [x] Campo 16 do CRT x frete/seguro da Invoice; 43 testes passaram.
+- [x] Formatação da minuta copiada: linha em branco entre DE/PARA/JUSTIFICATIVA e separador visual entre os itens; 47 testes passaram.
