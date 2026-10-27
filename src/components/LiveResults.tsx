@@ -7,6 +7,7 @@ import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
+import { reconcileNfLink, nfLabel } from "@/lib/nfe-link";
 import { reconcilePackaging } from "@/lib/packaging";
 import { reconcileFreight, COUNTRY_NAME, LEG_LABEL } from "@/lib/borders";
 
@@ -58,9 +59,8 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const sValDue = cmp(invVal, dueDoc?.total_value ?? null);
   const sInc: St = incoterms.length === 0 ? "warn" : incoterms.length === 1 ? "ok" : "div";
 
-  const nfKeys = new Set(nf.flatMap((d) => d.nfe_access_keys.map((k) => k.replace(/\D/g, ""))).filter((k) => k.length === 44));
-  const dueKeys = new Set(due.flatMap((d) => [...d.nfe_access_keys, ...d.referenced_documents].map((k) => k.replace(/\D/g, ""))).filter((k) => k.length === 44));
-  const sLink: St = !nf.length || !due.length ? "warn" : nfKeys.size && [...nfKeys].every((k) => dueKeys.has(k)) ? "ok" : nfKeys.size && dueKeys.size ? "div" : "warn";
+  const nfLink = reconcileNfLink(nf, due);
+  const sLink: St = nfLink.status;
 
   const plCarriers = [...new Set(pl.map((d) => d.carrier).filter(Boolean))] as string[];
   const sCarrier: St = !crt?.carrier || !plCarriers.length ? "warn" : plCarriers.every((c) => norm(c).includes(norm(crt.carrier).slice(0, 6)) || norm(crt.carrier).includes(norm(c).slice(0, 6))) ? "ok" : "div";
@@ -130,7 +130,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     add(sFreight, "Frete: Campos 15, 18, 19 e 22", `Fronteira (Campo 18): ${borderTxt}. Campo 22: ${legsTxt} (soma ${fCur} ${n(legsSum, 2)}). ${fr.totalDetail} ${fr.externalDetail}`, sFreight === "ok" ? "Nenhuma ação necessária." : "Conferir a memória de cálculo do frete e retificar o Campo 15, 19 ou 22.");
   }
   add(sInc, "Incoterm", incoterms.length ? `Incoterms encontrados: ${incoterms.join(", ")}.` : "Incoterm não identificado.", sInc === "ok" ? "Nenhuma ação necessária." : "Uniformizar o Incoterm entre os documentos.");
-  add(sLink, "Vínculo DU-E x NF-e", !nf.length || !due.length ? "NF-e ou DU-E não enviada." : sLink === "ok" ? "Todas as chaves de NF-e constam na DU-E." : "Chaves de NF-e não localizadas na DU-E.", sLink === "ok" ? "Nenhuma ação necessária." : "Conferir as chaves vinculadas na DU-E.");
+  add(sLink, "Vínculo DU-E x NF-e (número e série)", nfLink.detail, sLink === "ok" ? "Nenhuma ação necessária." : sLink === "div" ? "Incluir na DU-E as NF-e não vinculadas ou conferir número/série." : "Enviar NF-e e DU-E com número e série legíveis.");
   if (dueDoc) add(sValDue, "Valor faturas x DU-E", `Faturas: ${n(invVal, 2)} · DU-E: ${n(dueDoc.total_value, 2)}.`, sValDue === "ok" ? "Nenhuma ação necessária." : "Retificar a DU-E ou a fatura.");
   if (!crt) { const c = evaluateIncoterm(incoterms[0] ?? null, null, rules); add(c.status, `Matriz Incoterms 2020 — ${c.title}`, c.detail, c.action); }
   const divs = findings.filter((f) => f.s === "div").length, warns = findings.filter((f) => f.s === "warn").length;
@@ -141,7 +141,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { icon: Globe2, label: "Incoterm", value: incoterms.join(" / ") || "—", note: "Faturas · CRT · DU-E", s: sInc },
     { icon: Scale, label: "Divergência de Peso", value: plGross != null && crt?.gross_weight_kg != null ? `${n(crt.gross_weight_kg - plGross, 3)} kg` : "—", note: `CRT vs soma de ${pl.length} romaneio(s)`, s: sGross },
     { icon: DollarSign, label: `Valor ${currency} vs NF (R$)`, value: `${n(invVal, 2)}`, note: nfBrl != null ? `NF-e: R$ ${n(nfBrl, 2)}${invVal ? ` · taxa implícita ${n(nfBrl / invVal, 4)}` : ""}` : "NF-e não enviada", s: nfBrl != null && invVal ? "ok" : "warn" as St },
-    { icon: Link2, label: "Vínculo DU-E x NF-e", value: sLink === "ok" ? "Vinculado" : sLink === "div" ? "Divergente" : "Incompleto", note: `${nfKeys.size} chave(s) NF-e`, s: sLink },
+    { icon: Link2, label: "Vínculo DU-E x NF-e", value: sLink === "ok" ? "Vinculado" : sLink === "div" ? "Divergente" : "Incompleto", note: nfLink.found.length || nfLink.missing.length ? `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length} NF vinculada(s)${nfLink.found[0] ? ` · ${nfLink.found.map(nfLabel).join(", ")}` : ""}` : "por número e série", s: sLink },
   ];
   const ring = { ok: "border-l-success", div: "border-l-destructive", warn: "border-l-warning" };
   const title = [inv[0]?.exporter ?? crt?.exporter, inv[0]?.importer ?? crt?.importer].filter(Boolean).join(" / ") || "Conferência dos documentos enviados";
