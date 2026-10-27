@@ -45,6 +45,11 @@ export type ExtractedDoc = {
   nfe_refs?: { number: string | null; series: string | null }[];
   packaging_description?: string | null;
   packages?: { kind: string | null; quantity: number | null; description: string | null }[];
+  freight_value?: number | null;
+  insurance_value?: number | null;
+  goods_value_declared?: number | null;
+  goods_value_currency?: string | null;
+  goods_value_incoterm?: string | null;
   items: ExtractedItem[];
 };
 
