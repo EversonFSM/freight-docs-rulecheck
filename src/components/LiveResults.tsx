@@ -8,6 +8,7 @@ import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-sche
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
 import { reconcilePackaging } from "@/lib/packaging";
+import { reconcileFreight, COUNTRY_NAME, LEG_LABEL } from "@/lib/borders";
 
 type St = "ok" | "div" | "warn";
 const Badge = ({ s, children }: { s: St; children?: ReactNode }) => {
@@ -65,16 +66,17 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const sCarrier: St = !crt?.carrier || !plCarriers.length ? "warn" : plCarriers.every((c) => norm(c).includes(norm(crt.carrier).slice(0, 6)) || norm(crt.carrier).includes(norm(c).slice(0, 6))) ? "ok" : "div";
 
   const customs = [crt?.customs_exit, crt?.customs_border].filter(Boolean).join(" / ");
-  const legs = (crt?.freight_legs ?? []).filter((l) => l.value != null);
-  const legsSum = legs.length ? legs.reduce((a, l) => a + (l.value ?? 0), 0) : null;
   const fCur = crt?.freight_currency ?? "";
-  const intlLeg = legs.find((l) => /internac|exter|fronteira\s*(a|ao|x)|destino/i.test(l.description ?? "")) ?? null;
-  const sFreightTotal: St = cmp(legsSum, crt?.freight_total ?? null);
-  const sFreightExt: St = cmp(intlLeg?.value ?? null, crt?.freight_external ?? null);
-  const sFreight = worst([sFreightTotal, sFreightExt]);
+  const fr = reconcileFreight({ legs: crt?.freight_legs ?? [], total: crt?.freight_total ?? null, external: crt?.freight_external ?? null, customs, itinerary: crt?.itinerary ?? null, currency: fCur });
+  const legs = fr.legs;
+  const legsSum = fr.sum;
+  const sFreightTotal: St = fr.totalStatus;
+  const sFreightExt: St = fr.externalStatus;
+  const sFreight: St = fr.status;
+  const borderTxt = `${fr.border.label}${fr.border.country ? ` — Brasil x ${COUNTRY_NAME[fr.border.country]}` : ""}`;
   const incCheck = evaluateIncoterm(inv[0]?.incoterm ?? dueDoc?.incoterm ?? crt?.incoterm ?? null, crt?.freight_payment ?? null, rules);
   const payTxt = crt?.freight_payment === "collect" ? "Freight Collect" : crt?.freight_payment === "prepaid" ? "Freight Prepaid" : "não identificado";
-  const legsTxt = legs.map((l) => `${l.description ?? "Trecho"}: ${fCur} ${n(l.value, 2)}`).join(" + ") || "—";
+  const legsTxt = legs.map((l) => `${l.description ?? "Trecho"} [${LEG_LABEL[l.kind]}]: ${fCur} ${n(l.value, 2)}`).join(" + ") || "—";
   const docNumbers = [...inv, ...pl].map((d) => d.doc_number).filter(Boolean) as string[];
   const crtRefs = norm((crt?.referenced_documents ?? []).join(" "));
   const missingRefs = docNumbers.filter((dnum) => !crtRefs.includes(norm(dnum)));
@@ -108,8 +110,8 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { campo: 14, nome: "Valor da Mercadoria e Moeda (Incoterm)", atual: `${crt.incoterm ?? "—"} ${crt.currency ?? ""} ${n(crt.total_value, 2)}`, sugerido: `${incoterms[0] ?? "—"} ${currency} ${n(invVal, 2)}`, motivo: "Valor/Incoterm diverge das faturas.", status: worst([sValCrt, sInc]) },
     { campo: 15, nome: "Frete / Custos a pagar (Incoterm)", atual: `${payTxt} · ${fCur} ${n(crt.freight_total, 2)}`, sugerido: incCheck.expected, motivo: `${incCheck.detail} ${incCheck.action}`, status: incCheck.status },
     { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: [...new Set([...crt.referenced_documents, ...missingRefs])].join(", ") || "—", motivo: `Faltam referências: ${missingRefs.join(", ")}.`, status: sRefs },
-    { campo: 18, nome: "Formalidades de Alfândega", atual: customs || "—", sugerido: customs || "Informar aduana de saída/fronteira", motivo: "Aduana de saída/fronteira não identificada.", status: customs ? "ok" : "warn" },
-    { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: `Soma = Campo 15 (${fCur} ${n(crt.freight_total, 2)}) · trecho internacional = Campo 19 (${fCur} ${n(crt.freight_external, 2)})`, motivo: [sFreightTotal !== "ok" && (legsSum == null || crt.freight_total == null ? "Valores de frete não informados para conferir a soma com o Campo 15." : "A soma dos trechos do Campo 22 não bate com o Campo 15."), sFreightExt !== "ok" && (intlLeg?.value == null || crt.freight_external == null ? "Trecho internacional ou Campo 19 não informado." : "O trecho internacional difere do Campo 19.")].filter(Boolean).join(" "), status: sFreight },
+    { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn" },
+    { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: `Soma = Campo 15 (${fCur} ${n(crt.freight_total, 2)}) · Campo 19 (${fCur} ${n(crt.freight_external, 2)}) igual a um dos trechos da fronteira`, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" "), status: sFreight },
   ] : [];
 
 
@@ -125,7 +127,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     add(sCarrier, "Transportadora", `CRT: ${crt.carrier ?? "—"} · Romaneios: ${plCarriers.join(", ") || "—"}.`, sCarrier === "ok" ? "Nenhuma ação necessária." : "Confirmar a transportadora responsável.");
     add(sRefs, "Documentos anexos (Campo 17)", missingRefs.length ? `Não referenciados no CRT: ${missingRefs.join(", ")}.` : "Todas as faturas e romaneios estão referenciados.", missingRefs.length ? "Incluir as referências no Campo 17." : "Nenhuma ação necessária.");
     add(incCheck.status, `Matriz Incoterms 2020 — ${incCheck.title}`, incCheck.detail, incCheck.action);
-    add(sFreight, "Frete: Campo 22 x Campos 15 e 19", `Campo 22: ${legsTxt} (soma ${fCur} ${n(legsSum, 2)}) · Campo 15: ${fCur} ${n(crt.freight_total, 2)} · Campo 19: ${fCur} ${n(crt.freight_external, 2)}.`, sFreight === "ok" ? "Nenhuma ação necessária." : "Conferir a memória de cálculo do frete e retificar o Campo 15, 19 ou 22.");
+    add(sFreight, "Frete: Campos 15, 18, 19 e 22", `Fronteira (Campo 18): ${borderTxt}. Campo 22: ${legsTxt} (soma ${fCur} ${n(legsSum, 2)}). ${fr.totalDetail} ${fr.externalDetail}`, sFreight === "ok" ? "Nenhuma ação necessária." : "Conferir a memória de cálculo do frete e retificar o Campo 15, 19 ou 22.");
   }
   add(sInc, "Incoterm", incoterms.length ? `Incoterms encontrados: ${incoterms.join(", ")}.` : "Incoterm não identificado.", sInc === "ok" ? "Nenhuma ação necessária." : "Uniformizar o Incoterm entre os documentos.");
   add(sLink, "Vínculo DU-E x NF-e", !nf.length || !due.length ? "NF-e ou DU-E não enviada." : sLink === "ok" ? "Todas as chaves de NF-e constam na DU-E." : "Chaves de NF-e não localizadas na DU-E.", sLink === "ok" ? "Nenhuma ação necessária." : "Conferir as chaves vinculadas na DU-E.");
@@ -187,6 +189,8 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
             { icon: Building2, l: "Transportadora no CRT", v: crt?.carrier ?? "—" },
             { icon: Building2, l: "Transportadora nos romaneios", v: plCarriers.join(", ") || "—" },
             { icon: MapPin, l: "Origem / Destino", v: `${crt?.origin ?? "—"} → ${crt?.destination ?? "—"}` },
+            { icon: Globe2, l: "Fronteira identificada", v: borderTxt },
+            ...legs.map((l, k) => ({ icon: Truck, l: `Trecho ${k + 1} · ${LEG_LABEL[l.kind]}${fr.externalLeg === k ? " · = Campo 19" : ""}`, v: `${l.description ?? "—"}: ${fCur} ${n(l.value, 2)}` })),
           ].map((d) => (
             <div key={d.l} className="bg-card p-5"><div className="flex items-center gap-2 text-xs text-muted-foreground"><d.icon className="h-3.5 w-3.5" />{d.l}</div><div className="mt-1 font-medium">{d.v}</div></div>
           ))}
