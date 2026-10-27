@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildRectificationDraft, DRAFT_RULE, type DraftField } from "@/lib/rectification-draft";
 
-const fields: DraftField[] = [
-  { campo: 11, nome: "Espécie das embalagens", atual: "24 pallets de madeira", sugerido: "18 pallets e 6 IBCs", motivo: "O PL declara 6 IBCs omitidos no CRT.", status: "div" },
-  { campo: 15, nome: "Frete total", atual: "USD 1.200", sugerido: "USD 1.350", motivo: "A soma dos trechos do Campo 22 é maior.", status: "warn" },
-  { campo: 14, nome: "Valor total", atual: "USD 10.000", sugerido: "USD 10.000", motivo: "Confere com a Invoice.", status: "ok" },
-];
+const packField: DraftField = { campo: 11, nome: "Espécie das embalagens", atual: "24 pallets de madeira", sugerido: "18 pallets e 6 IBCs", motivo: "O PL declara 6 IBCs omitidos no CRT.", status: "div" };
+const freightField: DraftField = { campo: 15, nome: "Frete total", atual: "USD 1.200", sugerido: "USD 1.350", motivo: "A soma dos trechos do Campo 22 é maior.", status: "warn" };
+const valueField: DraftField = { campo: 14, nome: "Valor total", atual: "USD 10.000", sugerido: "USD 10.000", motivo: "Confere com a Invoice.", status: "ok" };
+
+const fields: DraftField[] = [packField, freightField, valueField];
 
 const draft = buildRectificationDraft({ crtNumber: "001234", title: "24 volumes", fields });
 
@@ -29,7 +29,7 @@ describe("minuta de retificação", () => {
   });
 
   it("não usa separadores quando nada há a retificar", () => {
-    const empty = buildRectificationDraft({ crtNumber: "001234", title: "24 volumes", fields: [fields[2]] });
+    const empty = buildRectificationDraft({ crtNumber: "001234", title: "24 volumes", fields: [valueField] });
     expect(empty).not.toContain(DRAFT_RULE);
     expect(empty).toContain("Nenhum campo a retificar");
   });
