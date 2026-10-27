@@ -10,6 +10,8 @@ const BORDER_PROMPT = " Fronteiras: no Campo 18, registre em 'customs_exit'/'cus
 
 const PACKAGING_PROMPT = BORDER_PROMPT + " Embalagens: 'packaging_description' é o texto literal que descreve a quantidade e a espécie dos volumes (no CRT, a parte do Campo 11 sobre volumes/embalagens, ex.: '24 pallets de madeira'; no Packing List, o resumo de embalagens). 'packages' lista cada espécie declarada com 'kind' (ex.: pallet, IBC, tambor, caixa, saco), 'quantity' e 'description' (ex.: { kind: 'IBC', quantity: 6 }). Registre subunidades separadamente (pallets, IBCs/contêineres, tambores, caixas) exatamente como no documento; não converta nem generalize espécies e não some espécies distintas numa só.";
 
+const VALUE_PROMPT = " Valores: na Commercial Invoice, 'freight_value' é o frete internacional destacado e 'insurance_value' o seguro internacional destacado (corpo, rodapé ou observações, ex.: INTERNATIONAL FREIGHT, FREIGHT, INSURANCE, SEGURO); null se não destacados. 'total_value' continua sendo o total da Invoice. No CRT, 'total_value'/'currency'/'incoterm' vêm do Campo 14; 'goods_value_declared' é o valor do Campo 16 (Declaração do Valor das Mercadorias), com 'goods_value_currency' e 'goods_value_incoterm' (ex.: FCA) ali indicados. Fora desses documentos, deixe esses campos null.";
+
 const MAX_BYTES = 15 * 1024 * 1024;
 const DOC_NAMES: Record<string, string> = {
   invoice: "Commercial Invoice (fatura comercial)",
@@ -37,6 +39,7 @@ const SCHEMA = {
     nfe_series: S,
     nfe_refs: { type: "array", items: { type: "object", additionalProperties: false, properties: { number: S, series: S }, required: ["number", "series"] } },
     packaging_description: S,
+    freight_value: N, insurance_value: N, goods_value_declared: N, goods_value_currency: S, goods_value_incoterm: S,
     packages: { type: "array", items: { type: "object", additionalProperties: false, properties: { kind: S, quantity: N, description: S }, required: ["kind", "quantity", "description"] } },
     items: {
       type: "array",
@@ -52,7 +55,7 @@ const SCHEMA = {
     "un_number", "risk_class",
     "doc_number", "issue_date", "exporter", "importer", "carrier", "vehicle_plate", "incoterm", "currency",
     "total_value", "total_value_brl", "gross_weight_kg", "net_weight_kg", "volumes", "cbm", "origin",
-    "destination", "customs_exit", "customs_border", "itinerary", "freight_currency", "freight_payment", "freight_total", "freight_external", "freight_legs", "referenced_documents", "nfe_access_keys", "packaging_description", "packages", "items",
+    "destination", "customs_exit", "customs_border", "itinerary", "freight_currency", "freight_payment", "freight_total", "freight_external", "freight_legs", "referenced_documents", "nfe_access_keys", "packaging_description", "packages", "freight_value", "insurance_value", "goods_value_declared", "goods_value_currency", "goods_value_incoterm", "items",
   ],
 };
 
@@ -110,7 +113,7 @@ export const Route = createFileRoute("/api/extract")({
             model: "google/gemini-3.8-flash",
             stream: true,
             store: false,
-            messages: [{ role: "system", content: SYSTEM_PROMPT + DANGEROUS_GOODS_PROMPT + PACKAGING_PROMPT }, { role: "user", content }],
+            messages: [{ role: "system", content: SYSTEM_PROMPT + DANGEROUS_GOODS_PROMPT + PACKAGING_PROMPT + VALUE_PROMPT }, { role: "user", content }],
             response_format: { type: "json_schema", json_schema: { name: "documento_comex", strict: true, schema: SCHEMA } },
           }),
         }).catch(() => null);

@@ -3,6 +3,7 @@ import {
   AlertTriangle, CheckCircle2, Scale, DollarSign, Link2, MapPin, Building2, Truck, PackageCheck,
   Layers, FileEdit, ShieldCheck, RotateCcw, ClipboardCopy, Check, Globe2,
 } from "lucide-react";
+import { reconcileGoodsValue } from "@/lib/goods-value";
 import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 import { ReportHeader } from "@/components/ReportHeader";
@@ -56,6 +57,8 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const pack = reconcilePackaging(pl, crt);
   const sPack = pack.status;
   const sValCrt = cmp(invVal, crt?.total_value ?? null);
+  const gv = reconcileGoodsValue({ invoiceTotal: invVal, invoiceFreight: sum(inv, "freight_value"), invoiceInsurance: sum(inv, "insurance_value"), invoiceIncoterm: inv[0]?.incoterm ?? null, campo14: crt?.total_value ?? null, campo16: crt?.goods_value_declared ?? null, campo16Incoterm: crt?.goods_value_incoterm ?? null, currency: crt?.goods_value_currency ?? currency });
+  const sGv: St = crt ? gv.status : "ok";
   const sValDue = cmp(invVal, dueDoc?.total_value ?? null);
   const sInc: St = incoterms.length === 0 ? "warn" : incoterms.length === 1 ? "ok" : "div";
 
@@ -109,6 +112,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { campo: 13, nome: "Volume em m³ (Cubagem)", atual: `${n(crt.cbm, 5)} m³`, sugerido: `${n(plCbm, 5)} m³`, motivo: "Cubagem diverge da soma dos Packing Lists.", status: sCbm },
     { campo: 14, nome: "Valor da Mercadoria e Moeda (Incoterm)", atual: `${crt.incoterm ?? "—"} ${crt.currency ?? ""} ${n(crt.total_value, 2)}`, sugerido: `${incoterms[0] ?? "—"} ${currency} ${n(invVal, 2)}`, motivo: "Valor/Incoterm diverge das faturas.", status: worst([sValCrt, sInc]) },
     { campo: 15, nome: "Frete / Custos a pagar (Incoterm)", atual: `${payTxt} · ${fCur} ${n(crt.freight_total, 2)}`, sugerido: incCheck.expected, motivo: `${incCheck.detail} ${incCheck.action}`, status: incCheck.status },
+    { campo: 16, nome: "Declaração do Valor das Mercadorias", atual: `${crt.goods_value_incoterm ?? "—"} ${crt.goods_value_currency ?? ""} ${n(crt.goods_value_declared, 2)}`, sugerido: `${crt.goods_value_incoterm ?? incoterms[0] ?? "—"} ${crt.goods_value_currency ?? currency} ${n(gv.expected, 2)}`, motivo: gv.detail, status: gv.status },
     { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: [...new Set([...crt.referenced_documents, ...missingRefs])].join(", ") || "—", motivo: `Faltam referências: ${missingRefs.join(", ")}.`, status: sRefs },
     { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn" },
     { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: `Soma = Campo 15 (${fCur} ${n(crt.freight_total, 2)}) · Campo 19 (${fCur} ${n(crt.freight_external, 2)}) igual a um dos trechos da fronteira`, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" "), status: sFreight },
@@ -124,6 +128,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     add(worst([sVol, sCbm]), "Volumes e cubagem", `CRT: ${n(crt.volumes)} vol / ${n(crt.cbm, 3)} m³ · Romaneios: ${n(plVol)} vol / ${n(plCbm, 3)} m³.`, worst([sVol, sCbm]) === "ok" ? "Nenhuma ação necessária." : "Retificar os Campos 11/13.");
     add(sPack, "Espécie das embalagens: Packing List x Campo 11", pack.detail, pack.action);
     add(sValCrt, "Valor da mercadoria", `Faturas: ${currency} ${n(invVal, 2)} · CRT: ${crt.currency ?? ""} ${n(crt.total_value, 2)}.`, sValCrt === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 14.");
+    add(gv.status, "Valor declarado (Campo 16) x Invoice (frete e seguro)", gv.detail, gv.action);
     add(sCarrier, "Transportadora", `CRT: ${crt.carrier ?? "—"} · Romaneios: ${plCarriers.join(", ") || "—"}.`, sCarrier === "ok" ? "Nenhuma ação necessária." : "Confirmar a transportadora responsável.");
     add(sRefs, "Documentos anexos (Campo 17)", missingRefs.length ? `Não referenciados no CRT: ${missingRefs.join(", ")}.` : "Todas as faturas e romaneios estão referenciados.", missingRefs.length ? "Incluir as referências no Campo 17." : "Nenhuma ação necessária.");
     add(incCheck.status, `Matriz Incoterms 2020 — ${incCheck.title}`, incCheck.detail, incCheck.action);
@@ -148,6 +153,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
 
   const consRows: { l: string; cons: string; crt: string; due: string; s: St }[] = [
     { l: `Valor total (${currency})`, cons: n(invVal, 2), crt: n(crt?.total_value, 2), due: n(dueDoc?.total_value, 2), s: worst([sValCrt, dueDoc ? sValDue : "ok"]) },
+    { l: `Valor declarado Campo 16 (${crt?.goods_value_currency ?? currency})`, cons: `${n(gv.expected, 2)}${sum(inv, "freight_value") || sum(inv, "insurance_value") ? ` (frete ${n(sum(inv, "freight_value"), 2)} · seguro ${n(sum(inv, "insurance_value"), 2)})` : ""}`, crt: `${crt?.goods_value_incoterm ?? ""} ${n(crt?.goods_value_declared, 2)}`.trim(), due: "—", s: sGv },
     { l: "Peso bruto (kg)", cons: n(plGross, 3), crt: n(crt?.gross_weight_kg, 3), due: n(dueDoc?.gross_weight_kg, 3), s: sGross },
     { l: "Peso líquido (kg)", cons: n(plNet, 3), crt: n(crt?.net_weight_kg, 3), due: n(dueDoc?.net_weight_kg, 3), s: sNet },
     { l: "Volumes", cons: n(plVol), crt: n(crt?.volumes), due: n(dueDoc?.volumes), s: sVol },
