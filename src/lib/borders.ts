@@ -113,7 +113,7 @@ export function reconcileFreight(i: FreightInput): FreightReconciliation {
   const legs = i.legs.filter((l) => l.value != null).map((l) => ({ ...l, kind: classifyLeg(l.description, border) }));
   // With exactly two legs and one classified, the other is the complement.
   if (legs.length === 2) {
-    const [a, b] = legs;
+    const [a, b] = legs as [typeof legs[0], typeof legs[0]];
     if (a.kind !== "unknown" && b.kind === "unknown") b.kind = a.kind === "national" ? "international" : "national";
     if (b.kind !== "unknown" && a.kind === "unknown") a.kind = b.kind === "national" ? "international" : "national";
   }
@@ -128,10 +128,10 @@ export function reconcileFreight(i: FreightInput): FreightReconciliation {
   let externalStatus: FreightStatus = "warn", externalLeg: number | null = null, externalDetail = "Campo 19 ou trechos do Campo 22 não informados.";
   if (i.external != null && legs.length) {
     const idx = legs.map((l, k) => (near(l.value ?? NaN, i.external!) ? k : -1)).filter((k) => k >= 0);
-    const pick = idx.find((k) => legs[k].kind === "international") ?? idx[0];
+    const pick = idx.find((k) => legs[k]!.kind === "international") ?? idx[0];
     if (pick != null) {
       externalStatus = "ok"; externalLeg = pick;
-      const l = legs[pick];
+      const l = legs[pick]!;
       externalDetail = l.kind === "national"
         ? `Campo 19 (${fmt(i.external, cur)}) reflete o trecho até a fronteira "${l.description ?? "—"}" — aceito quando a aduana compradora externa (ex.: Argentina ou Bolívia) é a referência.`
         : l.kind === "international"
