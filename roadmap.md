@@ -9,3 +9,4 @@
 - [x] Conferir espécie das embalagens (PL x Campo 11 do CRT) com alertas, guia e visualizador; 30 testes passaram.
 - [ ] Visualização lado a lado para arquivos XML (NF-e/DU-E).
 - [x] Fronteiras Brasil x Mercosul/associados e conferência do frete (Campos 15, 18, 19 e 22); 34 testes passaram.
+- [x] Vínculo NF-e x DU-E apenas por número e série; 39 testes passaram.
