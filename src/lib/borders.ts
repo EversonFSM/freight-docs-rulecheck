@@ -5,7 +5,7 @@ export type Country = "AR" | "UY" | "PY" | "BO" | "CL";
 export type LegKind = "national" | "international" | "unknown";
 export type FreightStatus = "ok" | "warn" | "div";
 
-export type Crossing = { country: Country; br: string[]; foreign: string[]; label: string; note?: string };
+export type Crossing = { country: Country; br: string[]; foreign: string[]; label: string; note?: string | undefined };
 
 export const COUNTRY_NAME: Record<Country | "BR", string> = { BR: "Brasil", AR: "Argentina", UY: "Uruguai", PY: "Paraguai", BO: "Bolívia", CL: "Chile" };
 
