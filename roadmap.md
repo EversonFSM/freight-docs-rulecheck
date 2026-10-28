@@ -13,3 +13,4 @@
 - [x] Campo 16 do CRT x frete/seguro da Invoice; 43 testes passaram.
 - [x] Formatação da minuta copiada: linha em branco entre DE/PARA/JUSTIFICATIVA e separador visual entre os itens; 47 testes passaram.
 - [x] DU-E: remover cruzamento de Peso Bruto e Volumes (tabela, guia e minuta); manter Peso Líquido, VMCV e vínculo de NF-e
+- [ ] Extrair e conferir VMCV, VMLE e deduções da DU-E com Invoice/CRT; mostrar equações, retificações específicas e validar com testes e fluxo de tela.
