@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { reconcileDueValues, type DueValueInput } from "@/lib/goods-value";
+import { buildRectificationDraft } from "@/lib/rectification-draft";
+
+const base: DueValueInput = {
+  vmcv: 10000, vmle: 9150, invoiceTotal: 10000, invoiceFreight: 800, invoiceInsurance: 50,
+  invoiceIncoterms: ["CIP"], campo14: 10000, campo16: 9150,
+  crtFreight: 800, crtInsurance: 50, currency: "USD",
+};
+
+describe("DU-E: VMCV, VMLE e deduções", () => {
+  it("VMCV confere com Invoice e Campo 14", () => {
+    expect(reconcileDueValues(base).vmcv.status).toBe("ok");
+    expect(reconcileDueValues({ ...base, vmcv: 10200 }).vmcv.difference).toBe(200);
+    expect(reconcileDueValues({ ...base, vmcv: 10200 }).vmcv.status).toBe("div");
+  });
+  it("VMCV detecta divergência exclusiva no Campo 14", () => {
+    expect(reconcileDueValues({ ...base, campo14: 9800 }).vmcv.status).toBe("div");
+  });
+  it("VMLE compara com total menos frete e seguro", () => {
+    const r = reconcileDueValues(base);
+    expect(r.invoiceNet).toBe(9150);
+    expect(r.vmle.status).toBe("ok");
+    expect(reconcileDueValues({ ...base, vmle: 9000 }).vmle.difference).toBe(-150);
+    expect(reconcileDueValues({ ...base, vmle: 9000 }).vmle.status).toBe("div");
+  });
+  it("VMLE detecta divergência exclusiva no Campo 16", () => {
+    expect(reconcileDueValues({ ...base, campo16: 9000 }).vmle.status).toBe("div");
+  });
+  it("deduções 10000 menos 9150 conferem com 800 de frete e 50 de seguro", () => {
+    const r = reconcileDueValues(base);
+    expect(r.actualDeductions).toBe(850);
+    expect(r.invoiceDeductions).toBe(850);
+    expect(r.deductions.status).toBe("ok");
+  });
+  it("deduções detectam diferença da Invoice mesmo com totais igualmente deslocados", () => {
+    const r = reconcileDueValues({ ...base, vmcv: 10200, vmle: 9150 });
+    expect(r.deductions.difference).toBe(200);
+    expect(r.deductions.status).toBe("div");
+  });
+  it("deduções detectam diferença exclusiva no frete/seguro do CRT", () => {
+    expect(reconcileDueValues({ ...base, crtFreight: 1000 }).deductions.status).toBe("div");
+  });
+  it("FCA sem encargos destacados permite valor líquido igual ao total", () => {
+    const r = reconcileDueValues({ ...base, vmle: 10000, campo16: 10000, invoiceIncoterms: ["FCA"], invoiceFreight: null, invoiceInsurance: null, crtFreight: 0, crtInsurance: 0 });
+    expect(r.invoiceNet).toBe(10000);
+    expect(r.vmle.status).toBe("ok");
+    expect(r.deductions.status).toBe("ok");
+  });
+  it("CIP sem frete/seguro destacados não presume dedução zero", () => {
+    const r = reconcileDueValues({ ...base, invoiceFreight: null, invoiceInsurance: null });
+    expect(r.invoiceNet).toBeNull();
+    expect(r.vmle.status).toBe("warn");
+    expect(r.deductions.status).toBe("warn");
+  });
+  it("VMLE ausente permanece não verificado", () => {
+    const r = reconcileDueValues({ ...base, vmle: null });
+    expect(r.actualDeductions).toBeNull();
+    expect(r.vmle.status).toBe("warn");
+    expect(r.deductions.status).toBe("warn");
+  });
+  it("CRT ausente não oculta divergência da Invoice", () => {
+    expect(reconcileDueValues({ ...base, campo14: null, campo16: null }).vmcv.status).toBe("warn");
+    expect(reconcileDueValues({ ...base, campo14: null, campo16: null, vmcv: 11000 }).vmcv.status).toBe("div");
+  });
+  it("encargos do CRT não destacados deixam deduções em atenção", () => {
+    expect(reconcileDueValues({ ...base, crtFreight: null, crtInsurance: null }).deductions.status).toBe("warn");
+  });
+  it("moedas diferentes não são comparadas sem conversão", () => {
+    const r = reconcileDueValues({ ...base, dueCurrency: "BRL" });
+    expect(r.vmcv.status).toBe("warn");
+    expect(r.vmle.status).toBe("warn");
+    expect(r.deductions.status).toBe("warn");
+  });
+  it("VMLE superior ao VMCV indica deduções negativas divergentes", () => {
+    const r = reconcileDueValues({ ...base, vmle: 11000 });
+    expect(r.actualDeductions).toBe(-1000);
+    expect(r.deductions.status).toBe("div");
+  });
+  it("a minuta inclui os dois valores monetários divergentes e exclui os conformes", () => {
+    const r = reconcileDueValues({ ...base, vmcv: 11000, vmle: 9000 });
+    const fields = [r.vmcv, r.vmle].map((v, index) => ({ campo: index + 1, label: index === 0 ? "DU-E — VMCV" : "DU-E — VMLE", nome: "Valor", atual: String(v.actual), sugerido: String(v.expected), motivo: v.detail, status: v.status }));
+    const text = buildRectificationDraft({ crtNumber: "1", dueNumber: "2", title: "Carga", fields: [], dueFields: fields });
+    expect(text).toContain("11000");
+    expect(text).toContain("9150");
+    const good = reconcileDueValues(base);
+    expect(buildRectificationDraft({ crtNumber: "1", dueNumber: "2", title: "Carga", fields: [], dueFields: [{ ...fields[0], campo: 1, nome: "Valor", atual: "10000", sugerido: "10000", motivo: good.vmcv.detail, status: good.vmcv.status }] })).not.toContain("ITENS A RETIFICAR");
+  });
+});

@@ -10,7 +10,7 @@ const BORDER_PROMPT = " Fronteiras: no Campo 18, registre em 'customs_exit'/'cus
 
 const PACKAGING_PROMPT = BORDER_PROMPT + " Embalagens: 'packaging_description' é o texto literal que descreve a quantidade e a espécie dos volumes (no CRT, a parte do Campo 11 sobre volumes/embalagens, ex.: '24 pallets de madeira'; no Packing List, o resumo de embalagens). 'packages' lista cada espécie declarada com 'kind' (ex.: pallet, IBC, tambor, caixa, saco), 'quantity' e 'description' (ex.: { kind: 'IBC', quantity: 6 }). Registre subunidades separadamente (pallets, IBCs/contêineres, tambores, caixas) exatamente como no documento; não converta nem generalize espécies e não some espécies distintas numa só.";
 
-const VALUE_PROMPT = " Valores: na Commercial Invoice, 'freight_value' é o frete internacional destacado e 'insurance_value' o seguro internacional destacado (corpo, rodapé ou observações, ex.: INTERNATIONAL FREIGHT, FREIGHT, INSURANCE, SEGURO); null se não destacados. 'total_value' continua sendo o total da Invoice. No CRT, 'total_value'/'currency'/'incoterm' vêm do Campo 14; 'goods_value_declared' é o valor do Campo 16 (Declaração do Valor das Mercadorias), com 'goods_value_currency' e 'goods_value_incoterm' (ex.: FCA) ali indicados. Fora desses documentos, deixe esses campos null.";
+const VALUE_PROMPT = " Valores: na Commercial Invoice, 'freight_value' é o frete internacional destacado e 'insurance_value' o seguro internacional destacado (corpo, rodapé ou observações, ex.: INTERNATIONAL FREIGHT, FREIGHT, INSURANCE, SEGURO); null se não destacados. 'total_value' continua sendo o total da Invoice. No CRT, 'total_value'/'currency'/'incoterm' vêm do Campo 14; 'goods_value_declared' é o valor do Campo 16 (Declaração do Valor das Mercadorias), com 'goods_value_currency' e 'goods_value_incoterm' (ex.: FCA) ali indicados. No CRT também extraia 'freight_value' e 'insurance_value' quando frete INTERNACIONAL e seguro estiverem explicitamente destacados nos campos ou observações; não use automaticamente o frete total do Campo 15, que pode incluir trecho nacional. Na DU-E, extraia separadamente 'vmcv' (Valor da Mercadoria na Condição de Venda) e 'vmle' (Valor da Mercadoria no Local de Embarque), como números decimais JSON. Preserve a moeda declarada em 'currency'; não converta valores. Use os totais declarados; se houver apenas valores por item, some cada coluna separadamente somente se todos os itens tiverem valor legível e a mesma moeda. 'total_value' da DU-E é o VMCV, nunca o VMLE. Não deduza VMLE a partir de VMCV ou de outros documentos: use null quando ausente. Fora da DU-E, vmcv/vmle são null; fora da Invoice/CRT, os campos específicos de frete, seguro e Campo 16 são null. Estas instruções específicas prevalecem sobre a orientação geral de deixar campos de frete vazios fora do CRT.";
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const DOC_NAMES: Record<string, string> = {
@@ -29,7 +29,7 @@ const SCHEMA = {
   properties: {
     un_number: S, risk_class: S,
     doc_number: S, issue_date: S, exporter: S, importer: S, carrier: S, vehicle_plate: S,
-    incoterm: S, currency: S, total_value: N, total_value_brl: N,
+    incoterm: S, currency: S, total_value: N, total_value_brl: N, vmcv: N, vmle: N,
     gross_weight_kg: N, net_weight_kg: N, volumes: N, cbm: N,
     origin: S, destination: S, customs_exit: S, customs_border: S, itinerary: S,
     freight_currency: S, freight_payment: { type: ["string", "null"], enum: ["collect", "prepaid", null] }, freight_total: N, freight_external: N,
@@ -54,7 +54,7 @@ const SCHEMA = {
   required: [
     "un_number", "risk_class",
     "doc_number", "issue_date", "exporter", "importer", "carrier", "vehicle_plate", "incoterm", "currency",
-    "total_value", "total_value_brl", "gross_weight_kg", "net_weight_kg", "volumes", "cbm", "origin",
+    "total_value", "total_value_brl", "vmcv", "vmle", "nfe_series", "nfe_refs", "gross_weight_kg", "net_weight_kg", "volumes", "cbm", "origin",
     "destination", "customs_exit", "customs_border", "itinerary", "freight_currency", "freight_payment", "freight_total", "freight_external", "freight_legs", "referenced_documents", "nfe_access_keys", "packaging_description", "packages", "freight_value", "insurance_value", "goods_value_declared", "goods_value_currency", "goods_value_incoterm", "items",
   ],
 };
