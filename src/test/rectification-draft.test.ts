@@ -34,3 +34,22 @@ describe("minuta de retificação", () => {
     expect(empty).toContain("Nenhum campo a retificar");
   });
 });
+
+describe("minuta com DU-E", () => {
+  const due: DraftField[] = [
+    { campo: 1, label: "DU-E", nome: "Valor total (VMCV) x Faturas", atual: "USD 9.900,00", sugerido: "USD 10.000,00", motivo: "VMCV diverge.", status: "div" },
+    { campo: 2, label: "DU-E", nome: "Vínculo de NF-e (número e série)", atual: "NF 1 (Série 1)", sugerido: "NF 1 (Série 1)", motivo: "ok", status: "ok" },
+  ];
+  const d = buildRectificationDraft({ crtNumber: "001234", title: "x", fields, dueNumber: "26BR000", dueFields: due });
+  it("inclui seção da DU-E com DE/PARA/JUSTIFICATIVA", () => {
+    expect(d).toContain("DU-E Nº 26BR000 — ITENS A RETIFICAR");
+    expect(d).toContain("1. DU-E — Valor total (VMCV) x Faturas  [Divergente]\n\n  DE:\n  USD 9.900,00\n\n  PARA:\n  USD 10.000,00\n\n  JUSTIFICATIVA:\n  VMCV diverge.");
+    expect(d).toContain("CRT Nº 001234 — CAMPOS A RETIFICAR");
+    expect(d).not.toContain("Vínculo de NF-e");
+  });
+  it("gera minuta só com a DU-E quando o CRT está conforme", () => {
+    const only = buildRectificationDraft({ crtNumber: "—", title: "x", fields: [valueField], dueNumber: "26BR000", dueFields: due });
+    expect(only).not.toContain("CAMPOS A RETIFICAR");
+    expect(only).toContain("ITENS A RETIFICAR");
+  });
+});
