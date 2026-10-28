@@ -44,3 +44,31 @@ export function reconcileGoodsValue(i: GoodsValueInput): GoodsValueResult {
     ? { status: "div", expected: ref, difference, detail: `Incoterm de valor líquido e nenhum frete/seguro destacado na Invoice, mas o Campo 16 (${c} ${fmt(i.campo16)}) difere do Campo 14/total (${c} ${fmt(ref)}) em ${c} ${fmt(difference)}.`, action: "Retificar o Campo 16 ou destacar frete/seguro na Invoice." }
     : { status: "warn", expected: ref, difference, detail: `Campo 16 (${c} ${fmt(i.campo16)}) difere do total (${c} ${fmt(ref)}) em ${c} ${fmt(difference)}, mas a Invoice não destaca frete/seguro para justificar a dedução.`, action: "Confirmar os valores de frete e seguro na Invoice." };
 }
+
+// Equações exibidas na memória de cálculo dos Campos 14 e 16.
+export function campo14Equation(invoices: { doc_number: string | null; total_value: number | null }[], campo14: number | null, currency: string): string {
+  const parts = invoices.map((d) => `${d.doc_number ?? "INV"} ${fmt(d.total_value ?? 0)}`);
+  const total = Math.round(invoices.reduce((a, d) => a + (d.total_value ?? 0), 0) * 100) / 100;
+  const left = `${parts.join(" + ") || "—"} = ${currency} ${fmt(total)}`;
+  if (campo14 == null) return `${left} → Campo 14: não identificado`;
+  const diff = Math.round((campo14 - total) * 100) / 100;
+  return `${left} → Campo 14 ${currency} ${fmt(campo14)} (diferença ${currency} ${fmt(diff)})`;
+}
+
+export function campo16Equation(i: GoodsValueInput): string {
+  const c = i.currency;
+  if (i.invoiceTotal == null) return "Total da Invoice não identificado.";
+  const f = i.invoiceFreight ?? 0, s = i.invoiceInsurance ?? 0;
+  const expected = Math.round((i.invoiceTotal - f - s) * 100) / 100;
+  const left = `Invoice ${c} ${fmt(i.invoiceTotal)} − frete ${c} ${fmt(f)} − seguro ${c} ${fmt(s)} = ${c} ${fmt(expected)}`;
+  if (i.campo16 == null) return `${left} → Campo 16: não identificado`;
+  const diff = Math.round((i.campo16 - expected) * 100) / 100;
+  return `${left} → Campo 16 ${c} ${fmt(i.campo16)} (diferença ${c} ${fmt(diff)})`;
+}
+
+// Alerta informativo (não conta como divergência) quando FOB e FCA aparecem juntos.
+export function fobFcaNotice(incoterms: (string | null | undefined)[]): string | null {
+  const set = new Set(incoterms.map((t) => t?.toUpperCase().trim()).filter(Boolean));
+  if (!set.has("FOB") || !set.has("FCA")) return null;
+  return "FOB e FCA aparecem nos documentos. No Incoterms 2020, FOB é restrito ao transporte marítimo/fluvial; no rodoviário o termo adequado é FCA. Os valores costumam ser equivalentes (mercadoria entregue sem frete e seguro internacionais), mas convém padronizar o termo.";
+}
