@@ -3,7 +3,7 @@ import {
   AlertTriangle, CheckCircle2, Scale, DollarSign, Link2, MapPin, Building2, Truck, PackageCheck,
   Layers, FileEdit, ShieldCheck, RotateCcw, ClipboardCopy, Check, Globe2,
 } from "lucide-react";
-import { reconcileGoodsValue } from "@/lib/goods-value";
+import { reconcileGoodsValue, campo14Equation, campo16Equation, fobFcaNotice } from "@/lib/goods-value";
 import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 import { ReportHeader } from "@/components/ReportHeader";
@@ -32,7 +32,7 @@ const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().normalize
 const ncmKey = (s: string | null) => (s ?? "").replace(/\D/g, "").slice(0, 8);
 const worst = (a: St[]): St => (a.includes("div") ? "div" : a.includes("warn") ? "warn" : "ok");
 
-type Finding = { s: St; t: string; d: string; a: string };
+type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral" };
 type CrtField = { campo: number; nome: string; atual: string; sugerido: string; motivo: string; status: St };
 
 export function LiveResults({ extractions, errors, onReset }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void }) {
@@ -60,6 +60,10 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const sValCrt = cmp(invVal, crt?.total_value ?? null);
   const gv = reconcileGoodsValue({ invoiceTotal: invVal, invoiceFreight: sum(inv, "freight_value"), invoiceInsurance: sum(inv, "insurance_value"), invoiceIncoterm: inv[0]?.incoterm ?? null, campo14: crt?.total_value ?? null, campo16: crt?.goods_value_declared ?? null, campo16Incoterm: crt?.goods_value_incoterm ?? null, currency: crt?.goods_value_currency ?? currency });
   const sGv: St = crt ? gv.status : "ok";
+  const gvInput = { invoiceTotal: invVal, invoiceFreight: sum(inv, "freight_value"), invoiceInsurance: sum(inv, "insurance_value"), invoiceIncoterm: inv[0]?.incoterm ?? null, campo14: crt?.total_value ?? null, campo16: crt?.goods_value_declared ?? null, campo16Incoterm: crt?.goods_value_incoterm ?? null, currency: crt?.goods_value_currency ?? currency };
+  const eq14 = campo14Equation(inv, crt?.total_value ?? null, currency);
+  const eq16 = campo16Equation(gvInput);
+  const fobFca = fobFcaNotice([...incoterms, crt?.goods_value_incoterm]);
   const sValDue = cmp(invVal, dueDoc?.total_value ?? null);
   const sInc: St = incoterms.length === 0 ? "warn" : incoterms.length === 1 ? "ok" : "div";
 
@@ -121,23 +125,29 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
 
 
   const findings: Finding[] = [];
-  const add = (s: St, t: string, d: string, a: string) => findings.push({ s, t, d, a });
+  let grp: Finding["g"] = "geral";
+  const add = (s: St, t: string, d: string, a: string) => findings.push({ s, t, d, a, g: grp });
   add(hazards.status, "Produtos perigosos — Número da ONU e Classe de Risco", hazards.detail, hazards.action);
   if (!crt) add("warn", "CRT não enviado", "Sem o CRT não é possível auditar pesos, valores e rota do transporte.", "Anexar o CRT do embarque.");
+  grp = "crt";
   if (crt) {
     add(worst([sGross, sNet]), "Pesos bruto e líquido", `CRT: P.B. ${n(crt.gross_weight_kg, 3)} / P.L. ${n(crt.net_weight_kg, 3)} kg · Romaneios: ${n(plGross, 3)} / ${n(plNet, 3)} kg.`, worst([sGross, sNet]) === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 12 ou o romaneio divergente.");
     add(worst([sVol, sCbm]), "Volumes e cubagem", `CRT: ${n(crt.volumes)} vol / ${n(crt.cbm, 3)} m³ · Romaneios: ${n(plVol)} vol / ${n(plCbm, 3)} m³.`, worst([sVol, sCbm]) === "ok" ? "Nenhuma ação necessária." : "Retificar os Campos 11/13.");
     add(sPack, "Espécie das embalagens: Packing List x Campo 11", pack.detail, pack.action);
-    add(sValCrt, "Valor da mercadoria", `Faturas: ${currency} ${n(invVal, 2)} · CRT: ${crt.currency ?? ""} ${n(crt.total_value, 2)}.`, sValCrt === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 14.");
-    add(gv.status, "Valor declarado (Campo 16) x Invoice (frete e seguro)", gv.detail, gv.action);
+    add(sValCrt, "Valor da mercadoria", `Memória de cálculo: ${eq14}.`, sValCrt === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 14.");
+    add(gv.status, "Valor declarado (Campo 16) x Invoice (frete e seguro)", `Memória de cálculo: ${eq16}. ${gv.detail}`, gv.action);
     add(sCarrier, "Transportadora", `CRT: ${crt.carrier ?? "—"} · Romaneios: ${plCarriers.join(", ") || "—"}.`, sCarrier === "ok" ? "Nenhuma ação necessária." : "Confirmar a transportadora responsável.");
     add(sRefs, "Documentos anexos (Campo 17)", missingRefs.length ? `Não referenciados no CRT: ${missingRefs.join(", ")}.` : "Todas as faturas e romaneios estão referenciados.", missingRefs.length ? "Incluir as referências no Campo 17." : "Nenhuma ação necessária.");
     add(incCheck.status, `Matriz Incoterms 2020 — ${incCheck.title}`, incCheck.detail, incCheck.action);
     add(sFreight, "Frete: Campos 15, 18, 19 e 22", `Fronteira (Campo 18): ${borderTxt}. Campo 22: ${legsTxt} (soma ${fCur} ${n(legsSum, 2)}). ${fr.totalDetail} ${fr.externalDetail}`, sFreight === "ok" ? "Nenhuma ação necessária." : "Conferir a memória de cálculo do frete e retificar o Campo 15, 19 ou 22.");
   }
+  grp = "geral";
   add(sInc, "Incoterm", incoterms.length ? `Incoterms encontrados: ${incoterms.join(", ")}.` : "Incoterm não identificado.", sInc === "ok" ? "Nenhuma ação necessária." : "Uniformizar o Incoterm entre os documentos.");
+  grp = "due";
+  if (!dueDoc) add("warn", "DU-E não enviada", "Sem a DU-E não é possível auditar o vínculo com as NF-e nem o valor declarado na exportação.", "Anexar a DU-E do embarque.");
   add(sLink, "Vínculo DU-E x NF-e (número e série)", nfLink.detail, sLink === "ok" ? "Nenhuma ação necessária." : sLink === "div" ? "Incluir na DU-E as NF-e não vinculadas ou conferir número/série." : "Enviar NF-e e DU-E com número e série legíveis.");
   if (dueDoc) add(sValDue, "Valor faturas x DU-E", `Faturas: ${n(invVal, 2)} · DU-E: ${n(dueDoc.total_value, 2)}.`, sValDue === "ok" ? "Nenhuma ação necessária." : "Retificar a DU-E ou a fatura.");
+  grp = "geral";
   if (!crt) { const c = evaluateIncoterm(incoterms[0] ?? null, null, rules); add(c.status, `Matriz Incoterms 2020 — ${c.title}`, c.detail, c.action); }
   const divs = findings.filter((f) => f.s === "div").length, warns = findings.filter((f) => f.s === "warn").length;
   const overall: St = divs ? "div" : warns ? "warn" : "ok";
@@ -153,7 +163,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const title = [inv[0]?.exporter ?? crt?.exporter, inv[0]?.importer ?? crt?.importer].filter(Boolean).join(" / ") || "Conferência dos documentos enviados";
 
   const consRows: { l: string; cons: string; crt: string; due: string; s: St }[] = [
-    { l: `Valor total (${currency})`, cons: n(invVal, 2), crt: n(crt?.total_value, 2), due: n(dueDoc?.total_value, 2), s: worst([sValCrt, dueDoc ? sValDue : "ok"]) },
+    { l: `Valor Campo 14 (${currency})`, cons: n(invVal, 2), crt: n(crt?.total_value, 2), due: "—", s: sValCrt },
     { l: `Valor declarado Campo 16 (${crt?.goods_value_currency ?? currency})`, cons: `${n(gv.expected, 2)}${sum(inv, "freight_value") || sum(inv, "insurance_value") ? ` (frete ${n(sum(inv, "freight_value"), 2)} · seguro ${n(sum(inv, "insurance_value"), 2)})` : ""}`, crt: `${crt?.goods_value_incoterm ?? ""} ${n(crt?.goods_value_declared, 2)}`.trim(), due: "—", s: sGv },
     { l: "Peso bruto (kg)", cons: n(plGross, 3), crt: n(crt?.gross_weight_kg, 3), due: n(dueDoc?.gross_weight_kg, 3), s: sGross },
     { l: "Peso líquido (kg)", cons: n(plNet, 3), crt: n(crt?.net_weight_kg, 3), due: n(dueDoc?.net_weight_kg, 3), s: sNet },
@@ -161,6 +171,14 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { l: "Espécie das embalagens", cons: pack.plText, crt: pack.crText, due: "—", s: sPack },
     { l: "Cubagem (m³)", cons: n(plCbm, 3), crt: n(crt?.cbm, 3), due: "—", s: sCbm },
   ];
+  const dueRows: { l: string; cons: string; due: string; s: St }[] = [
+    { l: `Valor total (${currency})`, cons: n(invVal, 2), due: n(dueDoc?.total_value, 2), s: dueDoc ? sValDue : "warn" },
+    { l: "Peso bruto (kg)", cons: n(plGross, 3), due: n(dueDoc?.gross_weight_kg, 3), s: dueDoc ? cmp(plGross, dueDoc.gross_weight_kg) : "warn" },
+    { l: "Peso líquido (kg)", cons: n(plNet, 3), due: n(dueDoc?.net_weight_kg, 3), s: dueDoc ? cmp(plNet, dueDoc.net_weight_kg) : "warn" },
+    { l: "Volumes", cons: n(plVol), due: n(dueDoc?.volumes), s: dueDoc ? cmp(plVol, dueDoc.volumes) : "warn" },
+    { l: "NF-e vinculadas", cons: `${nf.length} NF-e`, due: `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length}`, s: sLink },
+  ];
+  const TH = "px-4 py-2.5";
 
   return (
     <section className="audit-report mt-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -246,10 +264,30 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
             <div className="mt-2 flex justify-between gap-3 font-mono text-sm font-bold"><span>Total</span><span className="text-right">{n(plVol)} vol · PB {n(plGross, 3)} · PL {n(plNet, 3)} kg · {n(plCbm, 3)} m³</span></div>
           </div>
         </div>
-        <div className="overflow-x-auto border-t">
+      </div>
+
+      <div className="mt-6 overflow-hidden rounded-lg border bg-card">
+        <div className="flex items-center gap-2 border-b px-5 py-3"><Truck className="h-4 w-4 text-primary" /><h3 className="font-bold">Auditoria do CRT</h3><span className="ml-auto font-mono text-xs text-muted-foreground">INV/PL x CRT</span></div>
+        <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-navy text-left text-xs text-navy-foreground"><tr><th className="px-4 py-2.5">Grandeza</th><th className="px-4 py-2.5 text-right">Consolidado INV/PL</th><th className="px-4 py-2.5 text-right">CRT</th><th className="px-4 py-2.5 text-right">DU-E</th><th className="px-4 py-2.5">Status</th></tr></thead>
-            <tbody>{consRows.map((r) => <tr key={r.l} className="border-t"><td className="px-4 py-3 font-medium">{r.l}</td><td className="px-4 py-3 text-right font-mono">{r.cons}</td><td className="px-4 py-3 text-right font-mono">{r.crt}</td><td className="px-4 py-3 text-right font-mono">{r.due}</td><td className="px-4 py-3"><Badge s={r.s} /></td></tr>)}</tbody>
+            <thead className="bg-navy text-left text-xs text-navy-foreground"><tr><th className={TH}>Grandeza</th><th className={`${TH} text-right`}>Consolidado INV/PL</th><th className={`${TH} text-right`}>CRT</th><th className={TH}>Status</th></tr></thead>
+            <tbody>{consRows.map((r) => <tr key={r.l} className="border-t"><td className="px-4 py-3 font-medium">{r.l}</td><td className="px-4 py-3 text-right font-mono">{r.cons}</td><td className="px-4 py-3 text-right font-mono">{r.crt}</td><td className="px-4 py-3"><Badge s={r.s} /></td></tr>)}</tbody>
+          </table>
+        </div>
+        <div className="space-y-2 border-t px-5 py-4 text-sm">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">Memória de cálculo</p>
+          <p><span className="font-semibold">Campo 14:</span> <span className="font-mono">{eq14}</span></p>
+          <p><span className="font-semibold">Campo 16:</span> <span className="font-mono">{eq16}</span></p>
+          {fobFca && <p className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs"><span className="font-semibold text-primary">Informativo — FOB x FCA:</span> {fobFca}</p>}
+        </div>
+      </div>
+
+      <div className="mt-6 overflow-hidden rounded-lg border bg-card">
+        <div className="flex items-center gap-2 border-b px-5 py-3"><Link2 className="h-4 w-4 text-primary" /><h3 className="font-bold">Auditoria da DU-E</h3><span className="ml-auto font-mono text-xs text-muted-foreground">{dueDoc ? `DU-E ${dueDoc.doc_number ?? "—"}` : "DU-E não enviada"}</span></div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-navy text-left text-xs text-navy-foreground"><tr><th className={TH}>Grandeza</th><th className={`${TH} text-right`}>Consolidado INV/PL/NF</th><th className={`${TH} text-right`}>DU-E</th><th className={TH}>Status</th></tr></thead>
+            <tbody>{dueRows.map((r) => <tr key={r.l} className="border-t"><td className="px-4 py-3 font-medium">{r.l}</td><td className="px-4 py-3 text-right font-mono">{r.cons}</td><td className="px-4 py-3 text-right font-mono">{r.due}</td><td className="px-4 py-3"><Badge s={r.s} /></td></tr>)}</tbody>
           </table>
         </div>
       </div>
@@ -259,10 +297,16 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
       <div className="mt-6 rounded-lg border bg-card">
         <div className="flex items-center gap-2 border-b px-5 py-3"><ShieldCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Relatório Final de Riscos Aduaneiros</h3><span className="ml-auto"><Badge s={overall}>{overall === "ok" ? "Risco Baixo" : overall === "div" ? "Risco Alto" : "Risco Moderado"}</Badge></span></div>
         <div className="divide-y">
-          {findings.map((r) => (
-            <div key={r.t} className="grid gap-2 px-5 py-4 md:grid-cols-[110px_1fr]">
-              <div><Badge s={r.s} /></div>
-              <div><div className="font-semibold">{r.t}</div><p className="mt-1 text-sm text-muted-foreground">{r.d}</p><p className="mt-1 text-sm"><span className="font-semibold text-primary">Ação recomendada:</span> {r.a}</p></div>
+          {(["crt", "due", "geral"] as const).map((g) => findings.some((f) => f.g === g) && (
+            <div key={g}>
+              <p className="bg-muted/50 px-5 py-2 text-xs font-semibold uppercase text-muted-foreground">{g === "crt" ? "Auditoria do CRT" : g === "due" ? "Auditoria da DU-E" : "Geral"}</p>
+              {findings.filter((f) => f.g === g).map((r) => (
+                <div key={r.t} className="grid gap-2 border-t px-5 py-4 md:grid-cols-[110px_1fr]">
+                  <div><Badge s={r.s} /></div>
+                  <div><div className="font-semibold">{r.t}</div><p className="mt-1 text-sm text-muted-foreground">{r.d}</p><p className="mt-1 text-sm"><span className="font-semibold text-primary">Ação recomendada:</span> {r.a}</p></div>
+                </div>
+              ))}
+              {g === "crt" && fobFca && <p className="border-t px-5 py-3 text-sm"><span className="font-semibold text-primary">Informativo — FOB x FCA:</span> {fobFca}</p>}
             </div>
           ))}
         </div>

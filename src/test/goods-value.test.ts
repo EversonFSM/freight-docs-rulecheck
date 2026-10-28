@@ -22,3 +22,17 @@ describe("Campo 16", () => {
     expect(reconcileGoodsValue({ ...base, campo16: 10000 }).status).toBe("div");
   });
 });
+
+import { campo14Equation, campo16Equation, fobFcaNotice } from "@/lib/goods-value";
+describe("Equações e FOB x FCA", () => {
+  it("Campo 16 mostra a equação completa", () => {
+    expect(campo16Equation(base)).toBe("Invoice USD 10.000,00 − frete USD 800,00 − seguro USD 50,00 = USD 9.150,00 → Campo 16 USD 9.150,00 (diferença USD 0,00)");
+  });
+  it("Campo 14 soma as invoices", () => {
+    expect(campo14Equation([{ doc_number: "A", total_value: 6000 }, { doc_number: "B", total_value: 4000 }], 9900, "USD")).toBe("A 6.000,00 + B 4.000,00 = USD 10.000,00 → Campo 14 USD 9.900,00 (diferença USD -100,00)");
+  });
+  it("alerta FOB x FCA só quando ambos aparecem", () => {
+    expect(fobFcaNotice(["FOB", "fca"])).not.toBeNull();
+    expect(fobFcaNotice(["FCA", "CIP"])).toBeNull();
+  });
+});
