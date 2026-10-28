@@ -11,6 +11,8 @@ export type DraftStatus = "ok" | "div" | "warn";
 
 export type DraftField = {
   campo: number;
+  /** Optional label replacing "CAMPO n" (used for DU-E items). */
+  label?: string;
   nome: string;
   atual: string;
   sugerido: string;
@@ -35,7 +37,7 @@ const indent = (value: string) =>
 
 const item = (f: DraftField, index: number) =>
   [
-    `${index + 1}. CAMPO ${f.campo} — ${f.nome}  [${STATUS_LABEL[f.status]}]`,
+    `${index + 1}. ${f.label ?? `CAMPO ${f.campo}`} — ${f.nome}  [${STATUS_LABEL[f.status]}]`,
     "",
     "  DE:",
     indent(f.atual),
@@ -47,35 +49,45 @@ const item = (f: DraftField, index: number) =>
     indent(f.motivo),
   ].join("\n");
 
+const section = (fields: DraftField[]) =>
+  [DRAFT_RULE, "", fields.map(item).join(`\n\n${DRAFT_RULE}\n\n`), "", DRAFT_RULE];
+
 export function buildRectificationDraft({
   crtNumber,
   title,
   fields,
+  dueNumber,
+  dueFields = [],
 }: {
   crtNumber: string;
   title: string;
   fields: DraftField[];
+  dueNumber?: string;
+  dueFields?: DraftField[];
 }): string {
+  const withDue = dueNumber != null;
   const header = [
-    "MINUTA DE RETIFICAÇÃO — CRT Nº " + crtNumber,
+    "MINUTA DE RETIFICAÇÃO — CRT Nº " + crtNumber + (withDue ? " · DU-E Nº " + dueNumber : ""),
     "Carga: " + title,
     "",
   ];
 
-  const pending = fields.filter((f) => f.status !== "ok");
-  if (!pending.length) {
+  const crtPending = fields.filter((f) => f.status !== "ok");
+  const duePending = dueFields.filter((f) => f.status !== "ok");
+  if (!crtPending.length && !duePending.length) {
     return [...header, "Nenhum campo a retificar: todas as conferências ficaram conformes."].join("\n");
   }
 
-  const items = pending.map(item).join(`\n\n${DRAFT_RULE}\n\n`);
+  const body: string[] = [];
+  if (!withDue) body.push(...section(crtPending));
+  else {
+    if (crtPending.length) body.push(`CRT Nº ${crtNumber} — CAMPOS A RETIFICAR`, "", ...section(crtPending));
+    if (duePending.length) body.push(...(body.length ? [""] : []), `DU-E Nº ${dueNumber} — ITENS A RETIFICAR`, "", ...section(duePending));
+  }
 
   return [
     ...header,
-    DRAFT_RULE,
-    "",
-    items,
-    "",
-    DRAFT_RULE,
+    ...body,
     "",
     "Solicita-se validar as divergências e retificar os campos acima antes da apresentação da carga no recinto aduaneiro.",
   ].join("\n");
