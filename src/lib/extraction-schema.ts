@@ -25,6 +25,8 @@ export type ExtractedDoc = {
   currency: string | null;
   total_value: number | null;
   total_value_brl: number | null;
+  vmcv?: number | null;
+  vmle?: number | null;
   gross_weight_kg: number | null;
   net_weight_kg: number | null;
   volumes: number | null;

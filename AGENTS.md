@@ -17,4 +17,4 @@
 - Package-species reconciliation (Packing List x CRT Campo 11) lives in the browser-safe pure module src/lib/packaging.ts; specific species (IBCs, drums, boxes) omitted or generalized in the CRT are divergences even when total volumes match.
 - Border recognition (Brazil x AR/UY/PY/BO, Chile via Andean passes) and CRT freight reconciliation (Campos 15/18/19/22) live in the browser-safe pure module src/lib/borders.ts; Campo 19 is conforming when it equals any Campo 22 leg, national or international.
 - NF-e x DU-E linking lives in the browser-safe pure module src/lib/nfe-link.ts and matches only NF-e number and series; 44-digit access keys are never required or compared.
-- CRT Campo 16 x Invoice freight/insurance reconciliation lives in the browser-safe pure module src/lib/goods-value.ts; Campo 14 still compares with the Invoice total.
+- CRT goods values and DU-E VMCV/VMLE/deduction reconciliation live in the browser-safe pure module src/lib/goods-value.ts; compare each document reference independently and leave missing or incompatible-currency evidence unverified, so equations and rectification use one consistent calculation.

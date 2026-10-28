@@ -72,3 +72,75 @@ export function fobFcaNotice(incoterms: (string | null | undefined)[]): string |
   if (!set.has("FOB") || !set.has("FCA")) return null;
   return "FOB e FCA aparecem nos documentos. No Incoterms 2020, FOB é restrito ao transporte marítimo/fluvial; no rodoviário o termo adequado é FCA. Os valores costumam ser equivalentes (mercadoria entregue sem frete e seguro internacionais), mas convém padronizar o termo.";
 }
+
+export type DueValueInput = {
+  vmcv: number | null;
+  vmle: number | null;
+  invoiceTotal: number | null;
+  invoiceFreight: number | null;
+  invoiceInsurance: number | null;
+  invoiceIncoterms: (string | null)[];
+  campo14: number | null;
+  campo16: number | null;
+  crtFreight: number | null;
+  crtInsurance: number | null;
+  currency: string;
+  invoiceCurrencies?: (string | null)[];
+  dueCurrency?: string | null;
+  campo14Currency?: string | null;
+  campo16Currency?: string | null;
+  crtCurrency?: string | null;
+};
+export type DueValueCheck = GoodsValueResult & { actual: number | null };
+
+// Compare each source independently: an absent CRT never hides an Invoice discrepancy.
+export function reconcileDueValues(i: DueValueInput) {
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const money = (v: number | null) => v == null ? "não identificado" : `${i.currency} ${fmt(v)}`;
+  const currencies = i.invoiceCurrencies ?? [i.currency];
+  const sameCurrency = (other: string | null | undefined) => {
+    const names = [...currencies, i.dueCurrency ?? i.currency, other ?? i.currency].map((c) => c?.trim().toUpperCase());
+    return names.every(Boolean) && new Set(names).size === 1;
+  };
+  const check = (actual: number | null, expected: number | null, label: string, compatible = true): DueValueCheck => {
+    const difference = actual == null || expected == null || !compatible ? null : round(actual - expected);
+    const status: GvStatus = difference == null ? "warn" : near(actual ?? 0, expected ?? 0) ? "ok" : "div";
+    return { actual, expected, difference, status,
+      detail: `${label}: declarado ${money(actual)} · referência ${money(expected)}${!compatible ? "; moedas distintas ou não identificadas, sem conversão automática" : difference == null ? "; dados insuficientes para conferir" : ` · diferença ${money(difference)}`}.`,
+      action: status === "ok" ? "Nenhuma ação necessária." : status === "warn" ? "Confirmar os valores e a moeda nos documentos antes de retificar." : "Conferir a memória de cálculo e retificar o valor divergente na DU-E ou no documento de referência." };
+  };
+  const combine = (checks: DueValueCheck[], equation: string): DueValueCheck => {
+    const first = checks[0];
+    if (!first) throw new Error("Reconciliação sem referências");
+    const status: GvStatus = checks.some((c) => c.status === "div") ? "div" : checks.some((c) => c.status === "warn") ? "warn" : "ok";
+    return { ...first, status, detail: `${equation} ${checks.map((c) => c.detail).join(" ")}`, action: checks.find((c) => c.status === status)?.action ?? first.action };
+  };
+  const hasInvoiceCharges = i.invoiceFreight != null || i.invoiceInsurance != null;
+  const netTerms = i.invoiceIncoterms.length > 0 && i.invoiceIncoterms.every((t) => t != null && NET_TERMS.includes(t.toUpperCase().trim()));
+  const invoiceDeductions = hasInvoiceCharges ? round((i.invoiceFreight ?? 0) + (i.invoiceInsurance ?? 0)) : netTerms ? 0 : null;
+  const invoiceNet = i.invoiceTotal == null || invoiceDeductions == null ? null : round(i.invoiceTotal - invoiceDeductions);
+  const actualDeductions = i.vmcv == null || i.vmle == null ? null : round(i.vmcv - i.vmle);
+  const crtDeductions = i.crtFreight == null && i.crtInsurance == null ? null : round((i.crtFreight ?? 0) + (i.crtInsurance ?? 0));
+  const invoiceEquation = invoiceNet == null
+    ? "Valor líquido da Invoice não verificável: faltam total, Incoterm líquido ou frete/seguro destacados."
+    : `Invoice ${money(i.invoiceTotal)} − frete ${money(i.invoiceFreight ?? 0)} − seguro ${money(i.invoiceInsurance ?? 0)} = líquido FOB/FCA ${money(invoiceNet)} (parcelas não destacadas não são presumidas como custos adicionais).`;
+  const deductionEquation = `DU-E: VMCV ${money(i.vmcv)} − VMLE ${money(i.vmle)} = deduções ${money(actualDeductions)}.`;
+  const vmcv = combine([
+    check(i.vmcv, i.invoiceTotal, "VMCV x total das Invoices", sameCurrency(i.currency)),
+    check(i.vmcv, i.campo14, "VMCV x Campo 14 do CRT", sameCurrency(i.campo14Currency)),
+  ], `VMCV ${money(i.vmcv)} = total Invoice ${money(i.invoiceTotal)} = Campo 14 ${money(i.campo14)}.`);
+  const vmle = combine([
+    check(i.vmle, invoiceNet, "VMLE x líquido da Invoice", sameCurrency(i.currency)),
+    check(i.vmle, i.campo16, "VMLE x Campo 16 do CRT", sameCurrency(i.campo16Currency)),
+  ], invoiceEquation);
+  const deductions = combine([
+    check(actualDeductions, invoiceDeductions, "Deduções DU-E x frete + seguro da Invoice", sameCurrency(i.currency)),
+    check(actualDeductions, crtDeductions, "Deduções DU-E x frete internacional + seguro destacados no CRT", sameCurrency(i.crtCurrency)),
+  ], `${deductionEquation} Invoice: frete ${money(i.invoiceFreight)} + seguro ${money(i.invoiceInsurance)} = ${money(invoiceDeductions)}. CRT: frete internacional ${money(i.crtFreight)} + seguro ${money(i.crtInsurance)} = ${money(crtDeductions)}.`);
+  if (actualDeductions != null && actualDeductions < 0) {
+    deductions.status = "div";
+    deductions.detail += " VMLE superior ao VMCV: deduções negativas; conferir os valores declarados.";
+    deductions.action = "Conferir e retificar VMCV/VMLE; deduções de frete e seguro não podem ser negativas.";
+  }
+  return { vmcv, vmle, deductions, invoiceNet, invoiceDeductions, actualDeductions, invoiceEquation, deductionEquation };
+}
