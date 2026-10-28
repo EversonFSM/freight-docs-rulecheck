@@ -322,7 +322,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   );
 }
 
-function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumber: string; dueNumber?: string; title: string; fields: CrtField[]; dueFields: CrtField[] }) {
+function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumber: string; dueNumber?: string | undefined; title: string; fields: CrtField[]; dueFields: CrtField[] }) {
   const [copied, setCopied] = useState(false);
   const pending = [...fields, ...dueFields].filter((f) => f.status !== "ok");
   const text = buildRectificationDraft({ crtNumber, title, fields, dueNumber, dueFields });

@@ -62,7 +62,7 @@ export function buildRectificationDraft({
   crtNumber: string;
   title: string;
   fields: DraftField[];
-  dueNumber?: string;
+  dueNumber?: string | undefined;
   dueFields?: DraftField[];
 }): string {
   const withDue = dueNumber != null;
