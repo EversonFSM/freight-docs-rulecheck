@@ -114,8 +114,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const dueFields: CrtField[] = dueDoc ? [
     { campo: 1, label: "DU-E", nome: "Valor total (VMCV) x Faturas", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.total_value, 2)}`, sugerido: `${currency} ${n(invVal, 2)}`, motivo: `O VMCV declarado na DU-E deve igualar a soma das faturas (${n(invVal, 2)}).`, status: sValDue },
     { campo: 2, label: "DU-E", nome: "Vínculo de NF-e (número e série)", atual: nfLink.found.length ? nfLink.found.map(nfLabel).join(", ") : "Nenhuma NF-e enviada vinculada", sugerido: allNfs.length ? allNfs.map(nfLabel).join(", ") : "Informar as NF-e da exportação", motivo: nfLink.detail, status: sLink },
-    { campo: 3, label: "DU-E", nome: "Peso Bruto e Peso Líquido (kg)", atual: `P.B. ${n(dueDoc.gross_weight_kg, 3)} kg · P.L. ${n(dueDoc.net_weight_kg, 3)} kg`, sugerido: `P.B. ${n(plGross, 3)} kg · P.L. ${n(plNet, 3)} kg`, motivo: "Pesos da DU-E divergem da soma dos Packing Lists.", status: worst([cmp(plGross, dueDoc.gross_weight_kg), cmp(plNet, dueDoc.net_weight_kg)]) },
-    { campo: 4, label: "DU-E", nome: "Volumes", atual: `${n(dueDoc.volumes)} volumes`, sugerido: `${n(plVol)} volumes`, motivo: "Quantidade de volumes da DU-E diverge da soma dos Packing Lists.", status: cmp(plVol, dueDoc.volumes) },
+    { campo: 3, label: "DU-E", nome: "Peso Líquido (kg)", atual: `P.L. ${n(dueDoc.net_weight_kg, 3)} kg`, sugerido: `P.L. ${n(plNet, 3)} kg`, motivo: "Peso líquido da DU-E diverge da soma dos Packing Lists.", status: cmp(plNet, dueDoc.net_weight_kg) },
   ] : [];
   const fields: CrtField[] = crt ? [
     { campo: 3, nome: "Transportador", atual: crt.carrier ?? "—", sugerido: sCarrier === "ok" ? crt.carrier ?? "—" : `Validar entre ${[crt.carrier, ...plCarriers].filter(Boolean).join(" e ")}`, motivo: "Transportadora do CRT difere da indicada nos romaneios.", status: sCarrier },
@@ -180,9 +179,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   ];
   const dueRows: { l: string; cons: string; due: string; s: St }[] = [
     { l: `Valor total (${currency})`, cons: n(invVal, 2), due: n(dueDoc?.total_value, 2), s: dueDoc ? sValDue : "warn" },
-    { l: "Peso bruto (kg)", cons: n(plGross, 3), due: n(dueDoc?.gross_weight_kg, 3), s: dueDoc ? cmp(plGross, dueDoc.gross_weight_kg) : "warn" },
     { l: "Peso líquido (kg)", cons: n(plNet, 3), due: n(dueDoc?.net_weight_kg, 3), s: dueDoc ? cmp(plNet, dueDoc.net_weight_kg) : "warn" },
-    { l: "Volumes", cons: n(plVol), due: n(dueDoc?.volumes), s: dueDoc ? cmp(plVol, dueDoc.volumes) : "warn" },
     { l: "NF-e vinculadas", cons: `${nf.length} NF-e`, due: `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length}`, s: sLink },
   ];
   const TH = "px-4 py-2.5";
