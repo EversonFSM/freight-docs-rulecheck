@@ -12,3 +12,4 @@
 - [x] Vínculo NF-e x DU-E apenas por número e série; 39 testes passaram.
 - [x] Campo 16 do CRT x frete/seguro da Invoice; 43 testes passaram.
 - [x] Formatação da minuta copiada: linha em branco entre DE/PARA/JUSTIFICATIVA e separador visual entre os itens; 47 testes passaram.
+- [x] DU-E: remover cruzamento de Peso Bruto e Volumes (tabela, guia e minuta); manter Peso Líquido, VMCV e vínculo de NF-e
