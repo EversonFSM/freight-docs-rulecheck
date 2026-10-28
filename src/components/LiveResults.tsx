@@ -33,7 +33,7 @@ const ncmKey = (s: string | null) => (s ?? "").replace(/\D/g, "").slice(0, 8);
 const worst = (a: St[]): St => (a.includes("div") ? "div" : a.includes("warn") ? "warn" : "ok");
 
 type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral" };
-type CrtField = { campo: number; nome: string; atual: string; sugerido: string; motivo: string; status: St };
+type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St };
 
 export function LiveResults({ extractions, errors, onReset }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void }) {
   const rules = useIncotermRules();
@@ -110,6 +110,13 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   });
 
   // Guia de retificação
+  const allNfs = [...nfLink.found, ...nfLink.missing];
+  const dueFields: CrtField[] = dueDoc ? [
+    { campo: 1, label: "DU-E", nome: "Valor total (VMCV) x Faturas", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.total_value, 2)}`, sugerido: `${currency} ${n(invVal, 2)}`, motivo: `O VMCV declarado na DU-E deve igualar a soma das faturas (${n(invVal, 2)}).`, status: sValDue },
+    { campo: 2, label: "DU-E", nome: "Vínculo de NF-e (número e série)", atual: nfLink.found.length ? nfLink.found.map(nfLabel).join(", ") : "Nenhuma NF-e enviada vinculada", sugerido: allNfs.length ? allNfs.map(nfLabel).join(", ") : "Informar as NF-e da exportação", motivo: nfLink.detail, status: sLink },
+    { campo: 3, label: "DU-E", nome: "Peso Bruto e Peso Líquido (kg)", atual: `P.B. ${n(dueDoc.gross_weight_kg, 3)} kg · P.L. ${n(dueDoc.net_weight_kg, 3)} kg`, sugerido: `P.B. ${n(plGross, 3)} kg · P.L. ${n(plNet, 3)} kg`, motivo: "Pesos da DU-E divergem da soma dos Packing Lists.", status: worst([cmp(plGross, dueDoc.gross_weight_kg), cmp(plNet, dueDoc.net_weight_kg)]) },
+    { campo: 4, label: "DU-E", nome: "Volumes", atual: `${n(dueDoc.volumes)} volumes`, sugerido: `${n(plVol)} volumes`, motivo: "Quantidade de volumes da DU-E diverge da soma dos Packing Lists.", status: cmp(plVol, dueDoc.volumes) },
+  ] : [];
   const fields: CrtField[] = crt ? [
     { campo: 3, nome: "Transportador", atual: crt.carrier ?? "—", sugerido: sCarrier === "ok" ? crt.carrier ?? "—" : `Validar entre ${[crt.carrier, ...plCarriers].filter(Boolean).join(" e ")}`, motivo: "Transportadora do CRT difere da indicada nos romaneios.", status: sCarrier },
     { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes (${pack.crText}) — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}`, sugerido: `${n(plVol)} volumes (${pack.suggested}) — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${sPack !== "ok" ? pack.detail + " " : ""}${hazards.status !== "ok" ? hazards.detail : ""}`, status: worst([sVol, sPack, hazards.status, items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
@@ -292,7 +299,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
         </div>
       </div>
 
-      {crt && <RectGuide crtNumber={crt.doc_number ?? "—"} title={title} fields={fields} />}
+      {(crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
       <div className="mt-6 rounded-lg border bg-card">
         <div className="flex items-center gap-2 border-b px-5 py-3"><ShieldCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Relatório Final de Riscos Aduaneiros</h3><span className="ml-auto"><Badge s={overall}>{overall === "ok" ? "Risco Baixo" : overall === "div" ? "Risco Alto" : "Risco Moderado"}</Badge></span></div>
@@ -315,10 +322,10 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   );
 }
 
-function RectGuide({ crtNumber, title, fields }: { crtNumber: string; title: string; fields: CrtField[] }) {
+function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumber: string; dueNumber?: string | undefined; title: string; fields: CrtField[]; dueFields: CrtField[] }) {
   const [copied, setCopied] = useState(false);
-  const pending = fields.filter((f) => f.status !== "ok");
-  const text = buildRectificationDraft({ crtNumber, title, fields });
+  const pending = [...fields, ...dueFields].filter((f) => f.status !== "ok");
+  const text = buildRectificationDraft({ crtNumber, title, fields, dueNumber, dueFields });
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); } catch {
       const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
@@ -328,7 +335,7 @@ function RectGuide({ crtNumber, title, fields }: { crtNumber: string; title: str
   return (
     <div className="mt-6 rounded-lg border bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
-        <FileEdit className="h-4 w-4 text-primary" /><h3 className="font-bold">Guia de Retificação do CRT</h3><span className="font-mono text-xs text-muted-foreground">CRT nº {crtNumber}</span>
+        <FileEdit className="h-4 w-4 text-primary" /><h3 className="font-bold">Guia de Retificação {dueNumber != null ? "do CRT e da DU-E" : "do CRT"}</h3><span className="font-mono text-xs text-muted-foreground">CRT nº {crtNumber}{dueNumber != null ? ` · DU-E nº ${dueNumber}` : ""}</span>
         <span className="ml-auto flex items-center gap-2">
           <Badge s={pending.length ? "warn" : "ok"}>{pending.length} campo(s) a retificar</Badge>
           <button onClick={copy} disabled={!pending.length} className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50">
@@ -337,14 +344,21 @@ function RectGuide({ crtNumber, title, fields }: { crtNumber: string; title: str
         </span>
       </div>
       <div className="divide-y">
-        {fields.map((f) => (
-          <div key={f.campo} className="grid gap-3 px-5 py-4 lg:grid-cols-[180px_1fr_1fr]">
+        {([["crt", fields], ["due", dueFields]] as const).map(([doc, list]) => list.length > 0 && (
+          <div key={doc}>
+            <p className="bg-muted/50 px-5 py-2 text-xs font-semibold uppercase text-muted-foreground">{doc === "crt" ? `CRT nº ${crtNumber}` : `DU-E nº ${dueNumber}`}</p>
+            <div className="divide-y">
+        {list.map((f) => (
+          <div key={`${doc}-${f.campo}`} className="grid gap-3 px-5 py-4 lg:grid-cols-[180px_1fr_1fr]">
             <div>
-              <div className="flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-navy font-mono text-[11px] text-navy-foreground">{f.campo}</span><span className="text-sm font-semibold">Campo {f.campo}</span></div>
+              <div className="flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-navy font-mono text-[11px] text-navy-foreground">{doc === "due" ? "DU" : f.campo}</span><span className="text-sm font-semibold">{doc === "due" ? "DU-E" : `Campo ${f.campo}`}</span></div>
               <div className="mt-1 text-xs text-muted-foreground">{f.nome}</div><div className="mt-2"><Badge s={f.status} /></div>
             </div>
-            <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-destructive/30 bg-destructive/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Valor atual no CRT</div><span className={f.status === "ok" ? "" : "font-medium text-destructive"}>{f.atual}</span></div>
+            <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-destructive/30 bg-destructive/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{doc === "due" ? "Valor atual na DU-E" : "Valor atual no CRT"}</div><span className={f.status === "ok" ? "" : "font-medium text-destructive"}>{f.atual}</span></div>
             <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-success/30 bg-success/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Valor sugerido</div><span className={f.status === "ok" ? "" : "font-medium text-success"}>{f.sugerido}</span>{f.status !== "ok" && <p className="mt-1 text-xs text-muted-foreground">{f.motivo}</p>}</div>
+          </div>
+        ))}
+            </div>
           </div>
         ))}
       </div>
