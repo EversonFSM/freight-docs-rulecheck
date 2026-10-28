@@ -128,7 +128,7 @@ export function reconcileDueValues(i: DueValueInput) {
   const vmcv = combine([
     check(i.vmcv, i.invoiceTotal, "VMCV x total das Invoices", sameCurrency(i.currency)),
     check(i.vmcv, i.campo14, "VMCV x Campo 14 do CRT", sameCurrency(i.campo14Currency)),
-  ], `VMCV ${money(i.vmcv)} = total Invoice ${money(i.invoiceTotal)} = Campo 14 ${money(i.campo14)}.`);
+  ], `VMCV ${money(i.vmcv)} → total Invoice ${money(i.invoiceTotal)} · Campo 14 ${money(i.campo14)}.`);
   const vmle = combine([
     check(i.vmle, invoiceNet, "VMLE x líquido da Invoice", sameCurrency(i.currency)),
     check(i.vmle, i.campo16, "VMLE x Campo 16 do CRT", sameCurrency(i.campo16Currency)),

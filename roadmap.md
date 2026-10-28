@@ -1,16 +1,15 @@
 - [x] Adicionar exportação nativa e identificação do laudo nos resultados reais e de demonstração.
 - [x] Preparar impressão A4 e verificar PDF da demonstração, exportação do estado real com falha de extração e teste existente.
-- [ ] Verificar laudo preenchido por upload real: bloqueado por créditos de IA esgotados no workspace.
+- [ ] Verificar laudo com documentos comerciais reais: aguardando envio de Invoice, CRT e DU-E pelo usuário; extração de VMCV/VMLE confirmada com XML fictício.
 - [x] Implementar retomada controlada, preservar arquivos pendentes e não repetir extrações concluídas; 13 testes passaram e pausa/retomada por cota foi verificada na tela com respostas simuladas, sem consumir IA.
 - [x] Integrar Gemini à extração pelo Lovable AI, conforme escolha no formulário seguro.
 - [x] Extração fixada exclusivamente na IA do Lovable (chamada direta ao Gemini e GEMINI_API_KEY removidas).
-- [ ] Conferir no painel os dados de um lote completo de uploads reais com a chave do Gemini.
 - [x] Extrair Número da ONU e Classe de Risco e conciliar as declarações dos documentos com alertas e retificação do CRT, sem presumir carga não perigosa por ausência de dados; 25 testes passaram e dois PDFs fictícios foram extraídos pelo Gemini na tela, confirmando conflito ONU 1203 / classes 3 e 6.1.- [x] Visualizador lado a lado: PDF original com destaque dos campos divergentes apontados na auditoria (verificado com CRT de exemplo e extração simulada).
 - [x] Conferir espécie das embalagens (PL x Campo 11 do CRT) com alertas, guia e visualizador; 30 testes passaram.
-- [ ] Visualização lado a lado para arquivos XML (NF-e/DU-E). — sem efeito: o visualizador lado a lado foi removido por pedido do usuário.
+- [x] Cancelar visualização lado a lado para XML: visualizador removido por pedido do usuário.
 - [x] Fronteiras Brasil x Mercosul/associados e conferência do frete (Campos 15, 18, 19 e 22); 34 testes passaram.
 - [x] Vínculo NF-e x DU-E apenas por número e série; 39 testes passaram.
 - [x] Campo 16 do CRT x frete/seguro da Invoice; 43 testes passaram.
 - [x] Formatação da minuta copiada: linha em branco entre DE/PARA/JUSTIFICATIVA e separador visual entre os itens; 47 testes passaram.
 - [x] DU-E: remover cruzamento de Peso Bruto e Volumes (tabela, guia e minuta); manter Peso Líquido, VMCV e vínculo de NF-e
-- [ ] Extrair e conferir VMCV, VMLE e deduções da DU-E com Invoice/CRT; mostrar equações, retificações específicas e validar com testes e fluxo de tela.
+- [x] Extrair e conferir VMCV, VMLE e deduções da DU-E com Invoice/CRT; equações, guia e minuta verificados na tela com respostas simuladas, extração real de XML fictício confirmada e 67 testes aprovados.
