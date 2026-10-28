@@ -72,8 +72,8 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     invoiceIncoterms: inv.map((d) => d.incoterm), invoiceCurrencies: inv.map((d) => d.currency),
     campo14: crt?.total_value ?? null, campo16: crt?.goods_value_declared ?? null,
     crtFreight: crt?.freight_value ?? null, crtInsurance: crt?.insurance_value ?? null,
-    currency, dueCurrency: dueDoc?.currency, campo14Currency: crt?.currency,
-    campo16Currency: crt?.goods_value_currency, crtCurrency: crt?.freight_currency ?? crt?.currency,
+    currency, dueCurrency: dueDoc?.currency ?? null, campo14Currency: crt?.currency ?? null,
+    campo16Currency: crt?.goods_value_currency ?? null, crtCurrency: crt?.freight_currency ?? crt?.currency ?? null,
   });
   const sValDue = dueValue.vmcv.status;
   const sInc: St = incoterms.length === 0 ? "warn" : incoterms.length === 1 ? "ok" : "div";
@@ -199,7 +199,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const dueRows: { l: string; cons: string; due: string; s: St }[] = [
     { l: `VMCV (${dueDoc?.currency ?? currency})`, cons: `Invoice ${n(completeInvoiceTotal, 2)} · Campo 14 ${n(crt?.total_value, 2)}`, due: n(dueDoc?.vmcv, 2), s: dueDoc ? sValDue : "warn" },
     { l: `VMLE (${dueDoc?.currency ?? currency})`, cons: `Invoice líquido ${n(dueValue.invoiceNet, 2)} · Campo 16 ${n(crt?.goods_value_declared, 2)}`, due: n(dueDoc?.vmle, 2), s: dueDoc ? dueValue.vmle.status : "warn" },
-    { l: "Deduções de frete/seguro", cons: `Invoice ${n(dueValue.invoiceDeductions, 2)} · CRT ${n(dueValue.deductions.expected == null && crt?.freight_value == null && crt?.insurance_value == null ? null : (crt?.freight_value ?? 0) + (crt?.insurance_value ?? 0), 2)}`, due: n(dueValue.actualDeductions, 2), s: dueDoc ? dueValue.deductions.status : "warn" },
+    { l: "Deduções de frete/seguro", cons: `Invoice ${n(dueValue.invoiceDeductions, 2)} · CRT ${n(dueValue.crtDeductions, 2)}`, due: n(dueValue.actualDeductions, 2), s: dueDoc ? dueValue.deductions.status : "warn" },
     { l: "Peso líquido (kg)", cons: n(plNet, 3), due: n(dueDoc?.net_weight_kg, 3), s: dueDoc ? cmp(plNet, dueDoc.net_weight_kg) : "warn" },
     { l: "NF-e vinculadas", cons: `${nf.length} NF-e`, due: `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length}`, s: sLink },
   ];

@@ -142,5 +142,5 @@ export function reconcileDueValues(i: DueValueInput) {
     deductions.detail += " VMLE superior ao VMCV: deduções negativas; conferir os valores declarados.";
     deductions.action = "Conferir e retificar VMCV/VMLE; deduções de frete e seguro não podem ser negativas.";
   }
-  return { vmcv, vmle, deductions, invoiceNet, invoiceDeductions, actualDeductions, invoiceEquation, deductionEquation };
+  return { vmcv, vmle, deductions, invoiceNet, invoiceDeductions, crtDeductions, actualDeductions, invoiceEquation, deductionEquation };
 }
