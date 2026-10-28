@@ -3,9 +3,10 @@ import {
   AlertTriangle, CheckCircle2, Scale, DollarSign, Link2, MapPin, Building2, Truck, PackageCheck,
   Layers, FileEdit, ShieldCheck, RotateCcw, ClipboardCopy, Check, Globe2,
 } from "lucide-react";
-import { reconcileGoodsValue, campo14Equation, campo16Equation, fobFcaNotice } from "@/lib/goods-value";
+import { reconcileGoodsValue, reconcileDueValues, campo14Equation, campo16Equation, fobFcaNotice } from "@/lib/goods-value";
 import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
+import { Button } from "@/components/ui/button";
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
 import { reconcileNfLink, nfLabel } from "@/lib/nfe-link";
@@ -64,7 +65,17 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const eq14 = campo14Equation(inv, crt?.total_value ?? null, currency);
   const eq16 = campo16Equation(gvInput);
   const fobFca = fobFcaNotice([...incoterms, crt?.goods_value_incoterm]);
-  const sValDue = cmp(invVal, dueDoc?.total_value ?? null);
+  const completeInvoiceTotal = inv.length && inv.every((d) => d.total_value != null) ? invVal : null;
+  const dueValue = reconcileDueValues({
+    vmcv: dueDoc?.vmcv ?? null, vmle: dueDoc?.vmle ?? null,
+    invoiceTotal: completeInvoiceTotal, invoiceFreight: sum(inv, "freight_value"), invoiceInsurance: sum(inv, "insurance_value"),
+    invoiceIncoterms: inv.map((d) => d.incoterm), invoiceCurrencies: inv.map((d) => d.currency),
+    campo14: crt?.total_value ?? null, campo16: crt?.goods_value_declared ?? null,
+    crtFreight: crt?.freight_value ?? null, crtInsurance: crt?.insurance_value ?? null,
+    currency, dueCurrency: dueDoc?.currency, campo14Currency: crt?.currency,
+    campo16Currency: crt?.goods_value_currency, crtCurrency: crt?.freight_currency ?? crt?.currency,
+  });
+  const sValDue = dueValue.vmcv.status;
   const sInc: St = incoterms.length === 0 ? "warn" : incoterms.length === 1 ? "ok" : "div";
 
   const nfLink = reconcileNfLink(nf, due);
@@ -112,7 +123,9 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   // Guia de retificação
   const allNfs = [...nfLink.found, ...nfLink.missing];
   const dueFields: CrtField[] = dueDoc ? [
-    { campo: 1, label: "DU-E", nome: "Valor total (VMCV) x Faturas", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.total_value, 2)}`, sugerido: `${currency} ${n(invVal, 2)}`, motivo: `O VMCV declarado na DU-E deve igualar a soma das faturas (${n(invVal, 2)}).`, status: sValDue },
+    { campo: 1, label: "DU-E — VMCV", nome: "Valor da Mercadoria na Condição de Venda", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmcv, 2)}`, sugerido: dueValue.vmcv.expected == null ? "Confirmar o total das Invoices e o Campo 14 do CRT" : `${currency} ${n(dueValue.vmcv.expected, 2)} (total Invoice / Campo 14)`, motivo: `${dueValue.vmcv.detail} ${dueValue.vmcv.action}`, status: sValDue },
+    { campo: 4, label: "DU-E — VMLE", nome: "Valor da Mercadoria no Local de Embarque", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmle, 2)}`, sugerido: dueValue.invoiceNet == null ? "Confirmar o valor líquido da Invoice e o Campo 16 do CRT" : `${currency} ${n(dueValue.invoiceNet, 2)} (líquido FOB/FCA / Campo 16)`, motivo: `${dueValue.vmle.detail} ${dueValue.vmle.action}`, status: dueValue.vmle.status },
+    { campo: 5, label: "DU-E — Deduções", nome: "Deduções de frete/seguro (VMCV − VMLE)", atual: `${dueDoc.currency ?? currency} ${n(dueValue.actualDeductions, 2)}`, sugerido: dueValue.invoiceDeductions == null ? "Confirmar frete internacional e seguro destacados" : `${currency} ${n(dueValue.invoiceDeductions, 2)} (frete + seguro Invoice)`, motivo: `${dueValue.deductions.detail} ${dueValue.deductions.action}`, status: dueValue.deductions.status },
     { campo: 2, label: "DU-E", nome: "Vínculo de NF-e (número e série)", atual: nfLink.found.length ? nfLink.found.map(nfLabel).join(", ") : "Nenhuma NF-e enviada vinculada", sugerido: allNfs.length ? allNfs.map(nfLabel).join(", ") : "Informar as NF-e da exportação", motivo: nfLink.detail, status: sLink },
     { campo: 3, label: "DU-E", nome: "Peso Líquido (kg)", atual: `P.L. ${n(dueDoc.net_weight_kg, 3)} kg`, sugerido: `P.L. ${n(plNet, 3)} kg`, motivo: "Peso líquido da DU-E diverge da soma dos Packing Lists.", status: cmp(plNet, dueDoc.net_weight_kg) },
   ] : [];
@@ -152,7 +165,13 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   grp = "due";
   if (!dueDoc) add("warn", "DU-E não enviada", "Sem a DU-E não é possível auditar o vínculo com as NF-e nem o valor declarado na exportação.", "Anexar a DU-E do embarque.");
   add(sLink, "Vínculo DU-E x NF-e (número e série)", nfLink.detail, sLink === "ok" ? "Nenhuma ação necessária." : sLink === "div" ? "Incluir na DU-E as NF-e não vinculadas ou conferir número/série." : "Enviar NF-e e DU-E com número e série legíveis.");
-  if (dueDoc) add(sValDue, "Valor faturas x DU-E", `Faturas: ${n(invVal, 2)} · DU-E: ${n(dueDoc.total_value, 2)}.`, sValDue === "ok" ? "Nenhuma ação necessária." : "Retificar a DU-E ou a fatura.");
+  if (dueDoc) {
+    add(sValDue, "VMCV da DU-E x Invoice e Campo 14", dueValue.vmcv.detail, dueValue.vmcv.action);
+    add(dueValue.vmle.status, "VMLE da DU-E x líquido da Invoice e Campo 16", dueValue.vmle.detail, dueValue.vmle.action);
+    add(dueValue.deductions.status, "Deduções da DU-E x frete e seguro", dueValue.deductions.detail, dueValue.deductions.action);
+    const netStatus = cmp(plNet, dueDoc.net_weight_kg);
+    add(netStatus, "Peso líquido DU-E x Packing Lists", `DU-E: ${n(dueDoc.net_weight_kg, 3)} kg · Packing Lists: ${n(plNet, 3)} kg.`, netStatus === "ok" ? "Nenhuma ação necessária." : "Conferir o peso líquido declarado na DU-E e nos Packing Lists.");
+  }
   grp = "geral";
   if (!crt) { const c = evaluateIncoterm(incoterms[0] ?? null, null, rules); add(c.status, `Matriz Incoterms 2020 — ${c.title}`, c.detail, c.action); }
   const divs = findings.filter((f) => f.s === "div").length, warns = findings.filter((f) => f.s === "warn").length;
@@ -178,7 +197,9 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { l: "Cubagem (m³)", cons: n(plCbm, 3), crt: n(crt?.cbm, 3), due: "—", s: sCbm },
   ];
   const dueRows: { l: string; cons: string; due: string; s: St }[] = [
-    { l: `Valor total (${currency})`, cons: n(invVal, 2), due: n(dueDoc?.total_value, 2), s: dueDoc ? sValDue : "warn" },
+    { l: `VMCV (${dueDoc?.currency ?? currency})`, cons: `Invoice ${n(completeInvoiceTotal, 2)} · Campo 14 ${n(crt?.total_value, 2)}`, due: n(dueDoc?.vmcv, 2), s: dueDoc ? sValDue : "warn" },
+    { l: `VMLE (${dueDoc?.currency ?? currency})`, cons: `Invoice líquido ${n(dueValue.invoiceNet, 2)} · Campo 16 ${n(crt?.goods_value_declared, 2)}`, due: n(dueDoc?.vmle, 2), s: dueDoc ? dueValue.vmle.status : "warn" },
+    { l: "Deduções de frete/seguro", cons: `Invoice ${n(dueValue.invoiceDeductions, 2)} · CRT ${n(dueValue.deductions.expected == null && crt?.freight_value == null && crt?.insurance_value == null ? null : (crt?.freight_value ?? 0) + (crt?.insurance_value ?? 0), 2)}`, due: n(dueValue.actualDeductions, 2), s: dueDoc ? dueValue.deductions.status : "warn" },
     { l: "Peso líquido (kg)", cons: n(plNet, 3), due: n(dueDoc?.net_weight_kg, 3), s: dueDoc ? cmp(plNet, dueDoc.net_weight_kg) : "warn" },
     { l: "NF-e vinculadas", cons: `${nf.length} NF-e`, due: `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length}`, s: sLink },
   ];
@@ -294,6 +315,13 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
             <tbody>{dueRows.map((r) => <tr key={r.l} className="border-t"><td className="px-4 py-3 font-medium">{r.l}</td><td className="px-4 py-3 text-right font-mono">{r.cons}</td><td className="px-4 py-3 text-right font-mono">{r.due}</td><td className="px-4 py-3"><Badge s={r.s} /></td></tr>)}</tbody>
           </table>
         </div>
+        <div className="space-y-2 border-t px-5 py-4 text-sm break-words">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">Memória de cálculo da DU-E</p>
+          <p className="font-mono">{dueValue.deductionEquation}</p>
+          <p><span className="font-semibold">VMCV:</span> {dueValue.vmcv.detail}</p>
+          <p><span className="font-semibold">VMLE:</span> {dueValue.vmle.detail}</p>
+          <p><span className="font-semibold">Frete e seguro:</span> {dueValue.deductions.detail}</p>
+        </div>
       </div>
 
       {(crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
@@ -335,9 +363,9 @@ function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumb
         <FileEdit className="h-4 w-4 text-primary" /><h3 className="font-bold">Guia de Retificação {dueNumber != null ? "do CRT e da DU-E" : "do CRT"}</h3><span className="font-mono text-xs text-muted-foreground">CRT nº {crtNumber}{dueNumber != null ? ` · DU-E nº ${dueNumber}` : ""}</span>
         <span className="ml-auto flex items-center gap-2">
           <Badge s={pending.length ? "warn" : "ok"}>{pending.length} campo(s) a retificar</Badge>
-          <button onClick={copy} disabled={!pending.length} className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50">
+          <Button onClick={copy} disabled={!pending.length} className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50">
             {copied ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}{copied ? "Copiado!" : "Copiar texto de retificação"}
-          </button>
+          </Button>
         </span>
       </div>
       <div className="divide-y">
