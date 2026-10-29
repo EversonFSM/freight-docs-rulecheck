@@ -18,3 +18,4 @@
 - Border recognition (Brazil x AR/UY/PY/BO, Chile via Andean passes) and CRT freight reconciliation (Campos 15/18/19/22) live in the browser-safe pure module src/lib/borders.ts; Campo 19 is conforming when it equals any Campo 22 leg, national or international.
 - NF-e x DU-E linking lives in the browser-safe pure module src/lib/nfe-link.ts and matches only NF-e number and series; 44-digit access keys are never required or compared.
 - CRT goods values and DU-E VMCV/VMLE/deduction reconciliation live in the browser-safe pure module src/lib/goods-value.ts; compare each document reference independently and leave missing or incompatible-currency evidence unverified, so equations and rectification use one consistent calculation.
+- Campo 17 reference check (src/lib/invoice-refs.ts) matches only Commercial Invoice numbers exactly; Shipment No./SO/PO/DN/Delivery/ERP codes never count as invoice references.

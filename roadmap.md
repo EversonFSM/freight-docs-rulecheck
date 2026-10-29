@@ -13,3 +13,4 @@
 - [x] Formatação da minuta copiada: linha em branco entre DE/PARA/JUSTIFICATIVA e separador visual entre os itens; 47 testes passaram.
 - [x] DU-E: remover cruzamento de Peso Bruto e Volumes (tabela, guia e minuta); manter Peso Líquido, VMCV e vínculo de NF-e
 - [x] Extrair e conferir VMCV, VMLE e deduções da DU-E com Invoice/CRT; equações, guia e minuta verificados na tela com respostas simuladas, extração real de XML fictício confirmada e 67 testes aprovados.
+- [x] Campo 17 x número da Commercial Invoice (ignora Shipment/SO/PO/DN/Delivery); 73 testes passaram.
