@@ -1,3 +1,4 @@
+import { missingInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
 import {
   AlertTriangle, CheckCircle2, Scale, DollarSign, Link2, MapPin, Building2, Truck, PackageCheck,
@@ -96,9 +97,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const incCheck = evaluateIncoterm(inv[0]?.incoterm ?? dueDoc?.incoterm ?? crt?.incoterm ?? null, crt?.freight_payment ?? null, rules);
   const payTxt = crt?.freight_payment === "collect" ? "Freight Collect" : crt?.freight_payment === "prepaid" ? "Freight Prepaid" : "não identificado";
   const legsTxt = legs.map((l) => `${l.description ?? "Trecho"} [${LEG_LABEL[l.kind]}]: ${fCur} ${n(l.value, 2)}`).join(" + ") || "—";
-  const docNumbers = [...inv, ...pl].map((d) => d.doc_number).filter(Boolean) as string[];
-  const crtRefs = norm((crt?.referenced_documents ?? []).join(" "));
-  const missingRefs = docNumbers.filter((dnum) => !crtRefs.includes(norm(dnum)));
+  const missingRefs = crt ? missingInvoiceRefs(inv.map((d) => d.doc_number), crt.referenced_documents) : [];
   const sRefs: St = !crt ? "warn" : missingRefs.length ? "warn" : "ok";
 
   // Itens por NCM
@@ -136,7 +135,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { campo: 14, nome: "Valor da Mercadoria e Moeda (Incoterm)", atual: `${crt.incoterm ?? "—"} ${crt.currency ?? ""} ${n(crt.total_value, 2)}`, sugerido: `${incoterms[0] ?? "—"} ${currency} ${n(invVal, 2)}`, motivo: "Valor/Incoterm diverge das faturas.", status: worst([sValCrt, sInc]) },
     { campo: 15, nome: "Frete / Custos a pagar (Incoterm)", atual: `${payTxt} · ${fCur} ${n(crt.freight_total, 2)}`, sugerido: incCheck.expected, motivo: `${incCheck.detail} ${incCheck.action}`, status: incCheck.status },
     { campo: 16, nome: "Declaração do Valor das Mercadorias", atual: `${crt.goods_value_incoterm ?? "—"} ${crt.goods_value_currency ?? ""} ${n(crt.goods_value_declared, 2)}`, sugerido: `${crt.goods_value_incoterm ?? incoterms[0] ?? "—"} ${crt.goods_value_currency ?? currency} ${n(gv.expected, 2)}`, motivo: gv.detail, status: gv.status },
-    { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: [...new Set([...crt.referenced_documents, ...missingRefs])].join(", ") || "—", motivo: `Faltam referências: ${missingRefs.join(", ")}.`, status: sRefs },
+    { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: [...new Set([...crt.referenced_documents, ...missingRefs])].join(", ") || "—", motivo: `Faltam números de Commercial Invoice: ${missingRefs.join(", ")}.`, status: sRefs },
     { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn" },
     { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: `Soma = Campo 15 (${fCur} ${n(crt.freight_total, 2)}) · Campo 19 (${fCur} ${n(crt.freight_external, 2)}) igual a um dos trechos da fronteira`, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" "), status: sFreight },
   ] : [];
@@ -155,7 +154,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     add(sValCrt, "Valor da mercadoria", `Memória de cálculo: ${eq14}.`, sValCrt === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 14.");
     add(gv.status, "Valor declarado (Campo 16) x Invoice (frete e seguro)", `Memória de cálculo: ${eq16}. ${gv.detail}`, gv.action);
     add(sCarrier, "Transportadora", `CRT: ${crt.carrier ?? "—"} · Romaneios: ${plCarriers.join(", ") || "—"}.`, sCarrier === "ok" ? "Nenhuma ação necessária." : "Confirmar a transportadora responsável.");
-    add(sRefs, "Documentos anexos (Campo 17)", missingRefs.length ? `Não referenciados no CRT: ${missingRefs.join(", ")}.` : "Todas as faturas e romaneios estão referenciados.", missingRefs.length ? "Incluir as referências no Campo 17." : "Nenhuma ação necessária.");
+    add(sRefs, "Documentos anexos (Campo 17)", missingRefs.length ? `Número(s) de Commercial Invoice ausente(s) no Campo 17: ${missingRefs.join(", ")} (Shipment No., SO/PO/DN/Delivery não substituem a fatura).` : "Todas as Commercial Invoices estão referenciadas pelo número.", missingRefs.length ? "Incluir o número da Commercial Invoice no Campo 17." : "Nenhuma ação necessária.");
     add(incCheck.status, `Matriz Incoterms 2020 — ${incCheck.title}`, incCheck.detail, incCheck.action);
     add(sFreight, "Frete: Campos 15, 18, 19 e 22", `Fronteira (Campo 18): ${borderTxt}. Campo 22: ${legsTxt} (soma ${fCur} ${n(legsSum, 2)}). ${fr.totalDetail} ${fr.externalDetail}`, sFreight === "ok" ? "Nenhuma ação necessária." : "Conferir a memória de cálculo do frete e retificar o Campo 15, 19 ou 22.");
   }
