@@ -53,6 +53,17 @@ describe("DU-E: VMCV, VMLE e deduções", () => {
     expect(r.vmle.status).toBe("warn");
     expect(r.deductions.status).toBe("warn");
   });
+  it("VMCV igual ao VMLE sem frete/seguro destacados é conforme", () => {
+    const r = reconcileDueValues({ ...base, vmle: 10000, campo16: 10000, invoiceFreight: null, invoiceInsurance: null, crtFreight: null, crtInsurance: null });
+    expect(r.invoiceNet).toBe(10000);
+    expect(r.vmle.status).toBe("ok");
+    expect(r.deductions.status).toBe("ok");
+  });
+  it("VMCV igual ao VMLE sem CRT mantém VMLE e deduções conformes", () => {
+    const r = reconcileDueValues({ ...base, vmle: 10000, campo14: null, campo16: null, invoiceFreight: null, invoiceInsurance: null, crtFreight: null, crtInsurance: null });
+    expect(r.vmle.status).toBe("ok");
+    expect(r.deductions.status).toBe("ok");
+  });
   it("VMLE ausente permanece não verificado", () => {
     const r = reconcileDueValues({ ...base, vmle: null });
     expect(r.actualDeductions).toBeNull();

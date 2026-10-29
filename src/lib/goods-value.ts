@@ -140,14 +140,15 @@ export function reconcileDueValues(i: DueValueInput) {
     check(i.vmcv, i.invoiceTotal, "VMCV x total das Invoices", sameCurrency(i.currency)),
     check(i.vmcv, i.campo14, "VMCV x Campo 14 do CRT", sameCurrency(i.campo14Currency)),
   ], `VMCV ${money(i.vmcv)} → total Invoice ${money(i.invoiceTotal)} · Campo 14 ${money(i.campo14)}.`);
-  const vmle = combine([
+  const vmle = combine(withExpected([
     check(i.vmle, invoiceNet, "VMLE x líquido da Invoice", sameCurrency(i.currency)),
     check(i.vmle, i.campo16, "VMLE x Campo 16 do CRT", sameCurrency(i.campo16Currency)),
-  ], invoiceEquation);
-  const deductions = combine([
+  ]), invoiceEquation);
+  const deductions = combine(withExpected([
     check(actualDeductions, invoiceDeductions, "Deduções DU-E x frete + seguro da Invoice", sameCurrency(i.currency)),
     check(actualDeductions, crtDeductions, "Deduções DU-E x frete internacional + seguro destacados no CRT", sameCurrency(i.crtCurrency)),
-  ], `${deductionEquation} Invoice: frete ${money(i.invoiceFreight)} + seguro ${money(i.invoiceInsurance)} = ${money(invoiceDeductions)}. CRT: frete internacional ${money(i.crtFreight)} + seguro ${money(i.crtInsurance)} = ${money(crtDeductions)}.`);
+  ]), `${deductionEquation} Invoice: frete ${money(i.invoiceFreight)} + seguro ${money(i.invoiceInsurance)} = ${money(invoiceDeductions)}. CRT: frete internacional ${money(i.crtFreight)} + seguro ${money(i.crtInsurance)} = ${money(crtDeductions)}.`);
+  if (zeroMatch && deductions.status === "ok") deductions.detail += " VMCV igual ao VMLE e sem frete/seguro destacados: deduções zero, conforme.";
   if (actualDeductions != null && actualDeductions < 0) {
     deductions.status = "div";
     deductions.detail += " VMLE superior ao VMCV: deduções negativas; conferir os valores declarados.";
