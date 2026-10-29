@@ -117,10 +117,21 @@ export function reconcileDueValues(i: DueValueInput) {
   };
   const hasInvoiceCharges = i.invoiceFreight != null || i.invoiceInsurance != null;
   const netTerms = i.invoiceIncoterms.length > 0 && i.invoiceIncoterms.every((t) => t != null && NET_TERMS.includes(t.toUpperCase().trim()));
-  const invoiceDeductions = hasInvoiceCharges ? round((i.invoiceFreight ?? 0) + (i.invoiceInsurance ?? 0)) : netTerms ? 0 : null;
-  const invoiceNet = i.invoiceTotal == null || invoiceDeductions == null ? null : round(i.invoiceTotal - invoiceDeductions);
+  let invoiceDeductions = hasInvoiceCharges ? round((i.invoiceFreight ?? 0) + (i.invoiceInsurance ?? 0)) : netTerms ? 0 : null;
+  let invoiceNet = i.invoiceTotal == null || invoiceDeductions == null ? null : round(i.invoiceTotal - invoiceDeductions);
   const actualDeductions = i.vmcv == null || i.vmle == null ? null : round(i.vmcv - i.vmle);
   const crtDeductions = i.crtFreight == null && i.crtInsurance == null ? null : round((i.crtFreight ?? 0) + (i.crtInsurance ?? 0));
+  // VMCV igual ao VMLE sem frete/seguro destacados (ou zerados): deduções zero, conforme, sem exigir o CRT.
+  const noCharges = (i.invoiceFreight ?? 0) + (i.invoiceInsurance ?? 0) === 0;
+  const zeroMatch = noCharges && actualDeductions != null && near(actualDeductions, 0);
+  if (zeroMatch && invoiceNet == null && i.invoiceTotal != null) {
+    invoiceDeductions = 0;
+    invoiceNet = round(i.invoiceTotal);
+  }
+  const withExpected = (checks: DueValueCheck[]) => {
+    const usable = zeroMatch ? checks.filter((c) => c.expected != null) : checks;
+    return usable.length ? usable : checks;
+  };
   const invoiceEquation = invoiceNet == null
     ? "Valor líquido da Invoice não verificável: faltam total, Incoterm líquido ou frete/seguro destacados."
     : `Invoice ${money(i.invoiceTotal)} − frete ${money(i.invoiceFreight ?? 0)} − seguro ${money(i.invoiceInsurance ?? 0)} = líquido FOB/FCA ${money(invoiceNet)} (parcelas não destacadas não são presumidas como custos adicionais).`;
