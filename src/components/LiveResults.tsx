@@ -12,7 +12,7 @@ import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
 import { reconcileNfLink, nfLabel } from "@/lib/nfe-link";
 import { reconcilePackaging } from "@/lib/packaging";
-import { reconcileFreight, COUNTRY_NAME, LEG_LABEL, TO_CONFIRM_LABEL } from "@/lib/borders";
+import { reconcileFreight, freightSuggestion, COUNTRY_NAME, LEG_LABEL, TO_CONFIRM_LABEL } from "@/lib/borders";
 import { buildRectificationDraft } from "@/lib/rectification-draft";
 
 type St = "ok" | "div" | "warn";
@@ -87,7 +87,9 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
 
   const customs = [crt?.customs_exit, crt?.customs_border].filter(Boolean).join(" / ");
   const fCur = crt?.freight_currency ?? "";
-  const fr = reconcileFreight({ legs: crt?.freight_legs ?? [], total: crt?.freight_total ?? null, external: crt?.freight_external ?? null, customs, itinerary: crt?.itinerary ?? null, currency: fCur });
+  const frInput = { legs: crt?.freight_legs ?? [], total: crt?.freight_total ?? null, external: crt?.freight_external ?? null, customs, itinerary: crt?.itinerary ?? null, currency: fCur };
+  const fr = reconcileFreight(frInput);
+  const frSuggested = freightSuggestion(fr, frInput);
   const legs = fr.legs;
   const legsSum = fr.sum;
   const sFreightTotal: St = fr.totalStatus;
@@ -137,7 +139,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { campo: 16, nome: "Declaração do Valor das Mercadorias", atual: `${crt.goods_value_incoterm ?? "—"} ${crt.goods_value_currency ?? ""} ${n(crt.goods_value_declared, 2)}`, sugerido: `${crt.goods_value_incoterm ?? incoterms[0] ?? "—"} ${crt.goods_value_currency ?? currency} ${n(gv.expected, 2)}`, motivo: gv.detail, status: gv.status },
     { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: [...new Set([...crt.referenced_documents, ...missingRefs])].join(", ") || "—", motivo: `Faltam números de Commercial Invoice: ${missingRefs.join(", ")}.`, status: sRefs },
     { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn", lbl: TO_CONFIRM_LABEL },
-    { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: `Soma = Campo 15 (${fCur} ${n(crt.freight_total, 2)}) · Campo 19 (${fCur} ${n(crt.freight_external, 2)}) igual a um dos trechos da fronteira`, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" ") || fr.toConfirm.join(" "), status: sFreight, lbl: sFreight === "warn" ? TO_CONFIRM_LABEL : undefined },
+    { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: frSuggested, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" ") || fr.toConfirm.join(" "), status: sFreight, lbl: sFreight === "warn" ? TO_CONFIRM_LABEL : undefined },
   ] : [];
 
 
@@ -379,7 +381,7 @@ function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumb
               <div className="mt-1 text-xs text-muted-foreground">{f.nome}</div><div className="mt-2"><Badge s={f.status}>{f.status === "warn" ? f.lbl : undefined}</Badge></div>
             </div>
             <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-destructive/30 bg-destructive/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{doc === "due" ? "Valor atual na DU-E" : "Valor atual no CRT"}</div><span className={f.status === "ok" ? "" : "font-medium text-destructive"}>{f.atual}</span></div>
-            <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-success/30 bg-success/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Valor sugerido</div><span className={f.status === "ok" ? "" : "font-medium text-success"}>{f.sugerido}</span>{f.status !== "ok" && <p className="mt-1 text-xs text-muted-foreground">{f.motivo}</p>}</div>
+            <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-success/30 bg-success/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Valor sugerido</div><span className={`whitespace-pre-line ${f.status === "ok" ? "" : "font-medium text-success"}`}>{f.sugerido}</span>{f.status !== "ok" && <p className="mt-1 text-xs text-muted-foreground">{f.motivo}</p>}</div>
           </div>
         ))}
             </div>
