@@ -1,3 +1,4 @@
+import { cceRegistered } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
 import {
