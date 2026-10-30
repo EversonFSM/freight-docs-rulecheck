@@ -1,4 +1,5 @@
 import type { DocKey, FileExtraction } from "./extraction-schema";
+import { parseCce } from "./cce";
 
 export type ExtractionJob = { docType: DocKey; file: File };
 export type ExtractionFailure = { job: ExtractionJob; message: string; resumable: boolean };
@@ -26,6 +27,14 @@ export async function runExtractionQueue(jobs: ExtractionJob[], options: {
   const now = options.now ?? Date.now;
   const result: QueueResult = { completed: [], failures: [], pending: [], resumeAt: 0 };
   for (const [index, job] of jobs.entries()) {
+    if (job.docType === "nf" && /\.xml$/i.test(job.file.name)) {
+      const cce = parseCce(await readText(job.file).catch(() => ""));
+      if (cce) {
+        result.completed.push({ job, result: { docType: "nf", fileName: job.file.name, data: { doc_number: null, issue_date: cce.issuedAt, items: [], referenced_documents: [], nfe_access_keys: [], freight_legs: [] } as unknown as FileExtraction["data"], cce } });
+        options.onProgress?.(index + 1, "");
+        continue;
+      }
+    }
     let runId: string | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       const form = new FormData();
@@ -64,4 +73,8 @@ export async function runExtractionQueue(jobs: ExtractionJob[], options: {
     options.onProgress?.(index + 1, "");
   }
   return result;
+}
+function readText(file: File): Promise<string> {
+  if (typeof file.text === "function") return file.text();
+  return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result ?? "")); r.onerror = () => reject(r.error); r.readAsText(file); });
 }

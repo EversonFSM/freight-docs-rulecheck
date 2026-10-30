@@ -59,4 +59,6 @@ export type FileExtraction = {
   docType: DocKey;
   fileName: string;
   data: ExtractedDoc;
+  /** Present when the NF file is a CC-e event (read locally); `data` is then empty and not audited as an NF-e. */
+  cce?: import("./cce").CceEvent;
 };

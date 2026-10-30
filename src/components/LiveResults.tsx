@@ -1,3 +1,4 @@
+import { cceRegistered } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
 import {
@@ -39,7 +40,8 @@ type CrtField = { campo: number; label?: string; nome: string; atual: string; su
 
 export function LiveResults({ extractions, errors, onReset }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void }) {
   const rules = useIncotermRules();
-  const by = (k: DocKey) => extractions.filter((e) => e.docType === k).map((e) => e.data);
+  const by = (k: DocKey) => extractions.filter((e) => e.docType === k && !e.cce).map((e) => e.data);
+  const cces = extractions.filter((e) => e.cce).map((e) => ({ file: e.fileName, ev: e.cce! }));
   const inv = by("invoice"), pl = by("packing"), crtDocs = by("crt"), nf = by("nf"), due = by("due");
   const crt = crtDocs[0] ?? null;
   const dueDoc = due[0] ?? null;
@@ -324,6 +326,24 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
           <p><span className="font-semibold">Frete e seguro:</span> {dueValue.deductions.detail}</p>
         </div>
       </div>
+
+      {cces.length > 0 && (
+        <div className="mt-6 overflow-hidden rounded-lg border bg-card">
+          <div className="flex items-center gap-2 border-b px-5 py-3"><FileEdit className="h-4 w-4 text-primary" /><h3 className="font-bold">Cartas de Correção (CC-e)</h3><span className="ml-auto font-mono text-xs text-muted-foreground">{cces.length} evento(s) 110110</span></div>
+          <div className="divide-y">
+            {cces.map(({ file, ev }) => (
+              <div key={file + ev.sequence} className="space-y-1 px-5 py-4 text-sm break-words">
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  {ev.nfNumber ? `NF ${ev.nfNumber} (Série ${ev.nfSeries})` : "NF-e não identificada"} · Correção nº {ev.sequence ?? "—"}
+                  <Badge s={cceRegistered(ev) ? "ok" : "warn"}>{cceRegistered(ev) ? "Registrada na SEFAZ" : "Registro a confirmar"}</Badge>
+                </p>
+                <p className="text-xs text-muted-foreground">{file}{ev.issuedAt ? ` · ${ev.issuedAt}` : ""}{ev.protocol ? ` · Protocolo ${ev.protocol}` : ""}</p>
+                <p className="rounded-md border bg-muted/40 p-3"><span className="font-semibold">Texto da correção:</span> {ev.correction}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {(crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
