@@ -55,7 +55,10 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={dark ? "Ativar modo claro" : "Ativar modo escuro"}
       aria-pressed={dark}
       title={dark ? "Modo claro" : "Modo escuro"}
-      className="border border-navy-foreground/25 text-navy-foreground hover:bg-navy-foreground/12 hover:text-navy-foreground"
+      className={cn(
+        "border border-navy-foreground/25 text-navy-foreground hover:bg-navy-foreground/12 hover:text-navy-foreground",
+        className,
+      )}
     >
       {/* Icon visibility is CSS-driven, so it matches the theme already applied to <html>. */}
       <Sun className="hidden dark:block" />
