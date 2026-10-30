@@ -25,6 +25,6 @@ describe("CC-e", () => {
     const file = new File([xml], "cce.xml", { type: "text/xml" });
     const r = await runExtractionQueue([{ docType: "nf", file }], { fetch: (async () => { calls++; return new Response("{}"); }) as typeof fetch });
     expect(calls).toBe(0);
-    expect(r.completed[0].result.cce?.correction).toContain("Peso liquido");
+    expect(r.completed[0]?.result.cce?.correction).toContain("Peso liquido");
   });
 });
