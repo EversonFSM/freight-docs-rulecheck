@@ -34,8 +34,8 @@ const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().normalize
 const ncmKey = (s: string | null) => (s ?? "").replace(/\D/g, "").slice(0, 8);
 const worst = (a: St[]): St => (a.includes("div") ? "div" : a.includes("warn") ? "warn" : "ok");
 
-type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral"; lbl?: string };
-type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St; lbl?: string };
+type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral"; lbl?: string | undefined };
+type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St; lbl?: string | undefined };
 
 export function LiveResults({ extractions, errors, onReset }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void }) {
   const rules = useIncotermRules();
