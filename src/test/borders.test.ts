@@ -88,3 +88,16 @@ describe("Campo 11 e GASTOS A FOB", () => {
     expect(r.totalStatus).toBe("ok");
   });
 });
+
+describe("destino Rosario/San Lorenzo - Santa Fe", () => {
+  it("trecho até San Lorenzo é internacional", () => {
+    const r = reconcileFreight({ legs: [{ description: "Caxias do Sul/BR - Uruguaiana/BR", value: 1000 }, { description: "Uruguaiana/BR - San Lorenzo - Santa Fe", value: 2500 }], total: 3500, external: 2500, customs: "Uruguaiana", itinerary: null, destination: "San Lorenzo - Santa Fe - Argentina" });
+    expect(r.legs[1]!.kind).toBe("international");
+    expect(r.status).toBe("ok");
+  });
+  it("trecho internacional sem o destino final Rosario fica a confirmar", () => {
+    const r = reconcileFreight({ legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Uruguaiana - Paso de los Libres AR", value: 2500 }], total: 3500, external: 2500, customs: "Uruguaiana", itinerary: null, destination: "Rosario - Santa Fe - Argentina" });
+    expect(r.status).toBe("warn");
+    expect(r.toConfirm.join(" ")).toContain("Trecho internacional incompleto");
+  });
+});

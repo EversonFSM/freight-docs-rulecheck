@@ -118,14 +118,19 @@ export const TO_CONFIRM_LABEL = "A confirmar";
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.01, Math.abs(b) * 0.005);
 const fmt = (v: number | null, cur = "") => (v == null ? "—" : `${cur ? cur + " " : ""}${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
+/** Frequent foreign destinations (Argentine Santa Fe hub) recognized even when only cited in Campo 22. */
+export const KNOWN_DESTINATIONS = ["san lorenzo", "rosario", "santa fe", "buenos aires", "cordoba", "mendoza", "montevideo", "asuncion", "santiago", "santa cruz de la sierra"];
 const BR_PLACES = new Set(CROSSINGS.flatMap((c) => c.br));
 /** Foreign destination places (cleaned, padded) from the CRT destination and Campo 11 text. */
 export function destinationPlaces(...texts: (string | null | undefined)[]): string[] {
   const out = new Set<string>();
   for (const c of CROSSINGS) for (const f of c.foreign) if (texts.some((x) => clean(x).includes(` ${f} `))) out.add(` ${f} `);
+  for (const d of KNOWN_DESTINATIONS) if (texts.some((x) => clean(x).includes(` ${d} `))) out.add(` ${d} `);
   for (const x of texts.slice(0, 1)) {
-    const city = clean((x ?? "").split(/[,/\-(]/)[0]).trim();
-    if (city.length >= 4 && !BR_PLACES.has(city) && !COUNTRY_RE.BR.test(` ${city} `)) out.add(` ${city} `);
+    for (const part of (x ?? "").split(/[,/\-(]/).slice(0, 2)) {
+      const city = clean(part).trim();
+      if (city.length >= 4 && !BR_PLACES.has(city) && !COUNTRY_RE.BR.test(` ${city} `) && !Object.values(COUNTRY_RE).some((r) => r.test(` ${city} `))) out.add(` ${city} `);
+    }
   }
   return [...out];
 }
@@ -150,6 +155,12 @@ export function reconcileFreight(i: FreightInput): FreightReconciliation {
   if (i.total == null) toConfirm.push("Campo 15 sem total de frete.");
   if (i.external == null) toConfirm.push("Campo 19 sem frete externo.");
   if (!border.country) toConfirm.push("Campo 18 sem fronteira reconhecida (Brasil x AR/UY/PY/BO/CL).");
+  const destCity = i.destination ? clean(i.destination.split(/[,/\-(]/)[0]) : "";
+  const intl = legs.filter((l) => l.kind === "international");
+  if (destCity.trim().length >= 4 && !BR_PLACES.has(destCity.trim())) {
+    if (!intl.length) toConfirm.push(`Trecho internacional incompleto: o Campo 22 não traz trecho até o destino ${i.destination}.`);
+    else if (!intl.some((l) => clean(l.description).includes(destCity))) toConfirm.push(`Trecho internacional incompleto: o Campo 22 não cita o destino final ${i.destination} (${intl.map((l) => l.description ?? "trecho").join(", ")}).`);
+  }
   const unknown = legs.filter((l) => l.kind === "unknown");
   if (unknown.length) toConfirm.push(`Trecho(s) do Campo 22 sem classificação nacional/internacional: ${unknown.map((l) => l.description ?? "trecho").join(", ")}.`);
   const totalStatus: FreightStatus = sum == null || i.total == null || missingValue.length ? "warn" : near(sum, i.total) ? "ok" : "div";
