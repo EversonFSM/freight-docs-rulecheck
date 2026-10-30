@@ -14,3 +14,4 @@
 - [x] DU-E: remover cruzamento de Peso Bruto e Volumes (tabela, guia e minuta); manter Peso Líquido, VMCV e vínculo de NF-e
 - [x] Extrair e conferir VMCV, VMLE e deduções da DU-E com Invoice/CRT; equações, guia e minuta verificados na tela com respostas simuladas, extração real de XML fictício confirmada e 67 testes aprovados.
 - [x] Campo 17 x número da Commercial Invoice (ignora Shipment/SO/PO/DN/Delivery); 73 testes passaram.
+- [x] Modo escuro no cabeçalho: alternância, preferência salva no navegador e seguimento da preferência do sistema; laudo impresso sempre em papel branco; 77 testes passaram e a tela foi verificada nos dois temas.

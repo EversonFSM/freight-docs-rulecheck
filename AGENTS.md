@@ -19,3 +19,4 @@
 - NF-e x DU-E linking lives in the browser-safe pure module src/lib/nfe-link.ts and matches only NF-e number and series; 44-digit access keys are never required or compared.
 - CRT goods values and DU-E VMCV/VMLE/deduction reconciliation live in the browser-safe pure module src/lib/goods-value.ts; compare each document reference independently and leave missing or incompatible-currency evidence unverified, so equations and rectification use one consistent calculation.
 - Campo 17 reference check (src/lib/invoice-refs.ts) matches only Commercial Invoice numbers exactly; Shipment No./SO/PO/DN/Delivery/ERP codes never count as invoice references.
+- Light and dark themes are driven only by design tokens: the .dark block in src/styles.css, the pre-paint bootstrap script rendered in src/routes/__root.tsx, and the helpers in src/lib/theme.ts; new colors must be tokens so both themes follow, and the printed laudo always renders on white paper whatever the screen theme is.
