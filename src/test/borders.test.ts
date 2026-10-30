@@ -35,3 +35,24 @@ describe("fronteiras e frete do CRT", () => {
     expect(reconcileFreight({ legs, total: 4000, external: 2500, customs: "Uruguaiana", itinerary: null }).totalStatus).toBe("div");
   });
 });
+
+describe("frete a confirmar", () => {
+  it("Campo 19 em trecho sem classificação fica a confirmar", () => {
+    const r = reconcileFreight({ legs: [{ description: "Trecho A", value: 1000 }, { description: "Trecho B", value: 2500 }], total: 3500, external: 2500, customs: "Uruguaiana", itinerary: null });
+    expect(r.externalStatus).toBe("warn");
+    expect(r.status).toBe("warn");
+  });
+  it("trecho sem valor impede fechar a soma do Campo 15", () => {
+    const r = reconcileFreight({ legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Uruguaiana - Buenos Aires AR", value: null }], total: 1000, external: 1000, customs: "Uruguaiana", itinerary: null });
+    expect(r.totalStatus).toBe("warn");
+    expect(r.toConfirm.length).toBeGreaterThan(0);
+  });
+  it("Campo 19 ausente fica a confirmar, não divergente", () => {
+    const r = reconcileFreight({ legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Uruguaiana - Buenos Aires AR", value: 2500 }], total: 3500, external: null, customs: "Uruguaiana", itinerary: null });
+    expect(r.status).toBe("warn");
+  });
+  it("divergência real continua divergente", () => {
+    const r = reconcileFreight({ legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Uruguaiana - Buenos Aires AR", value: null }], total: 3500, external: 1800, customs: null, itinerary: null });
+    expect(r.status).toBe("div");
+  });
+});

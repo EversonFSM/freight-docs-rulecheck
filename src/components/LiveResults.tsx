@@ -12,7 +12,7 @@ import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
 import { reconcileNfLink, nfLabel } from "@/lib/nfe-link";
 import { reconcilePackaging } from "@/lib/packaging";
-import { reconcileFreight, COUNTRY_NAME, LEG_LABEL } from "@/lib/borders";
+import { reconcileFreight, COUNTRY_NAME, LEG_LABEL, TO_CONFIRM_LABEL } from "@/lib/borders";
 import { buildRectificationDraft } from "@/lib/rectification-draft";
 
 type St = "ok" | "div" | "warn";
@@ -34,8 +34,8 @@ const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().normalize
 const ncmKey = (s: string | null) => (s ?? "").replace(/\D/g, "").slice(0, 8);
 const worst = (a: St[]): St => (a.includes("div") ? "div" : a.includes("warn") ? "warn" : "ok");
 
-type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral" };
-type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St };
+type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral"; lbl?: string | undefined };
+type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St; lbl?: string | undefined };
 
 export function LiveResults({ extractions, errors, onReset }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void }) {
   const rules = useIncotermRules();
@@ -136,8 +136,8 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { campo: 15, nome: "Frete / Custos a pagar (Incoterm)", atual: `${payTxt} · ${fCur} ${n(crt.freight_total, 2)}`, sugerido: incCheck.expected, motivo: `${incCheck.detail} ${incCheck.action}`, status: incCheck.status },
     { campo: 16, nome: "Declaração do Valor das Mercadorias", atual: `${crt.goods_value_incoterm ?? "—"} ${crt.goods_value_currency ?? ""} ${n(crt.goods_value_declared, 2)}`, sugerido: `${crt.goods_value_incoterm ?? incoterms[0] ?? "—"} ${crt.goods_value_currency ?? currency} ${n(gv.expected, 2)}`, motivo: gv.detail, status: gv.status },
     { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: [...new Set([...crt.referenced_documents, ...missingRefs])].join(", ") || "—", motivo: `Faltam números de Commercial Invoice: ${missingRefs.join(", ")}.`, status: sRefs },
-    { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn" },
-    { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: `Soma = Campo 15 (${fCur} ${n(crt.freight_total, 2)}) · Campo 19 (${fCur} ${n(crt.freight_external, 2)}) igual a um dos trechos da fronteira`, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" "), status: sFreight },
+    { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn", lbl: TO_CONFIRM_LABEL },
+    { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: `Soma = Campo 15 (${fCur} ${n(crt.freight_total, 2)}) · Campo 19 (${fCur} ${n(crt.freight_external, 2)}) igual a um dos trechos da fronteira`, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" ") || fr.toConfirm.join(" "), status: sFreight, lbl: sFreight === "warn" ? TO_CONFIRM_LABEL : undefined },
   ] : [];
 
 
@@ -156,7 +156,8 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     add(sCarrier, "Transportadora", `CRT: ${crt.carrier ?? "—"} · Romaneios: ${plCarriers.join(", ") || "—"}.`, sCarrier === "ok" ? "Nenhuma ação necessária." : "Confirmar a transportadora responsável.");
     add(sRefs, "Documentos anexos (Campo 17)", missingRefs.length ? `Número(s) de Commercial Invoice ausente(s) no Campo 17: ${missingRefs.join(", ")} (Shipment No., SO/PO/DN/Delivery não substituem a fatura).` : "Todas as Commercial Invoices estão referenciadas pelo número.", missingRefs.length ? "Incluir o número da Commercial Invoice no Campo 17." : "Nenhuma ação necessária.");
     add(incCheck.status, `Matriz Incoterms 2020 — ${incCheck.title}`, incCheck.detail, incCheck.action);
-    add(sFreight, "Frete: Campos 15, 18, 19 e 22", `Fronteira (Campo 18): ${borderTxt}. Campo 22: ${legsTxt} (soma ${fCur} ${n(legsSum, 2)}). ${fr.totalDetail} ${fr.externalDetail}`, sFreight === "ok" ? "Nenhuma ação necessária." : "Conferir a memória de cálculo do frete e retificar o Campo 15, 19 ou 22.");
+    add(sFreight, "Frete: Campos 15, 18, 19 e 22", `Fronteira (Campo 18): ${borderTxt}. Campo 22: ${legsTxt} (soma ${fCur} ${n(legsSum, 2)}). ${fr.totalDetail} ${fr.externalDetail}${fr.toConfirm.length ? ` Sem respaldo documental: ${fr.toConfirm.join(" ")}` : ""}`, sFreight === "ok" ? "Nenhuma ação necessária." : sFreight === "div" ? "Conferir a memória de cálculo do frete e retificar o Campo 15, 19 ou 22." : "Confirmar com o transportador a memória de cálculo do Campo 22 e os valores dos Campos 15 e 19 antes de aprovar.");
+    if (sFreight === "warn") findings[findings.length - 1]!.lbl = TO_CONFIRM_LABEL;
   }
   grp = "geral";
   add(sInc, "Incoterm", incoterms.length ? `Incoterms encontrados: ${incoterms.join(", ")}.` : "Incoterm não identificado.", sInc === "ok" ? "Nenhuma ação necessária." : "Uniformizar o Incoterm entre os documentos.");
@@ -332,7 +333,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
               <p className="bg-muted/50 px-5 py-2 text-xs font-semibold uppercase text-muted-foreground">{g === "crt" ? "Auditoria do CRT" : g === "due" ? "Auditoria da DU-E" : "Geral"}</p>
               {findings.filter((f) => f.g === g).map((r) => (
                 <div key={r.t} className="grid gap-2 border-t px-5 py-4 md:grid-cols-[110px_1fr]">
-                  <div><Badge s={r.s} /></div>
+                  <div><Badge s={r.s}>{r.lbl}</Badge></div>
                   <div><div className="font-semibold">{r.t}</div><p className="mt-1 text-sm text-muted-foreground">{r.d}</p><p className="mt-1 text-sm"><span className="font-semibold text-primary">Ação recomendada:</span> {r.a}</p></div>
                 </div>
               ))}
@@ -375,7 +376,7 @@ function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumb
           <div key={`${doc}-${f.campo}`} className="grid gap-3 px-5 py-4 lg:grid-cols-[180px_1fr_1fr]">
             <div>
               <div className="flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-navy font-mono text-[11px] text-navy-foreground">{doc === "due" ? "DU" : f.campo}</span><span className="text-sm font-semibold">{doc === "due" ? "DU-E" : `Campo ${f.campo}`}</span></div>
-              <div className="mt-1 text-xs text-muted-foreground">{f.nome}</div><div className="mt-2"><Badge s={f.status} /></div>
+              <div className="mt-1 text-xs text-muted-foreground">{f.nome}</div><div className="mt-2"><Badge s={f.status}>{f.status === "warn" ? f.lbl : undefined}</Badge></div>
             </div>
             <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-destructive/30 bg-destructive/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{doc === "due" ? "Valor atual na DU-E" : "Valor atual no CRT"}</div><span className={f.status === "ok" ? "" : "font-medium text-destructive"}>{f.atual}</span></div>
             <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-success/30 bg-success/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Valor sugerido</div><span className={f.status === "ok" ? "" : "font-medium text-success"}>{f.sugerido}</span>{f.status !== "ok" && <p className="mt-1 text-xs text-muted-foreground">{f.motivo}</p>}</div>
