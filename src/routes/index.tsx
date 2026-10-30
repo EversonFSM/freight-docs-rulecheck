@@ -8,6 +8,7 @@ import {
 import { AuditRules } from "@/components/AuditRules";
 import { LiveResults } from "@/components/LiveResults";
 import { ReportHeader } from "@/components/ReportHeader";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import type { FileExtraction } from "@/lib/extraction-schema";
 import { Button } from "@/components/ui/button";
 import { runExtractionQueue, type ExtractionJob } from "@/lib/extraction-queue";
@@ -427,8 +428,9 @@ function Index() {
       <header className="bg-navy text-navy-foreground">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-6 py-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary"><FileText className="h-5 w-5" /></div>
-          <span className="font-display text-lg font-extrabold">Comex<span className="text-accent">AI</span></span>
+          <span className="font-display text-lg font-extrabold">Comex<span className="text-brand-tint">AI</span></span>
           <span className="ml-3 hidden rounded border border-navy-foreground/20 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider opacity-80 sm:inline">Modal Rodoviário</span>
+          <ThemeToggle className="ml-auto" />
         </div>
       </header>
 
