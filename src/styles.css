@@ -34,12 +34,14 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-navy: var(--navy);
   --color-navy-foreground: var(--navy-foreground);
+  --color-brand-tint: var(--brand-tint);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
 }
 
 :root {
+  color-scheme: light;
   --radius: 0.5rem;
   --background: oklch(0.975 0.004 250);
   --foreground: oklch(0.22 0.02 255);
@@ -71,6 +73,38 @@
   --report-muted: oklch(0.35 0 0);
   --report-rule: oklch(0.65 0 0);
   --report-heading: oklch(0.94 0 0);
+  --brand-tint: oklch(0.93 0.03 245);
+}
+
+/* Dark theme: same token names, so every component follows the switch with no class changes. */
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.19 0.02 255);
+  --foreground: oklch(0.94 0.01 250);
+  --card: oklch(0.23 0.024 255);
+  --card-foreground: oklch(0.94 0.01 250);
+  --popover: oklch(0.22 0.024 255);
+  --popover-foreground: oklch(0.94 0.01 250);
+  --primary: oklch(0.7 0.11 250);
+  --primary-foreground: oklch(0.19 0.03 255);
+  --secondary: oklch(0.28 0.024 255);
+  --secondary-foreground: oklch(0.92 0.01 250);
+  --muted: oklch(0.28 0.024 255);
+  --muted-foreground: oklch(0.74 0.02 250);
+  --accent: oklch(0.3 0.045 250);
+  --accent-foreground: oklch(0.93 0.02 245);
+  --destructive: oklch(0.68 0.19 27);
+  --destructive-foreground: oklch(0.98 0 0);
+  --success: oklch(0.75 0.13 155);
+  --success-foreground: oklch(0.18 0.04 155);
+  --warning: oklch(0.8 0.13 75);
+  --warning-foreground: oklch(0.88 0.09 85);
+  --navy: oklch(0.15 0.025 255);
+  --navy-foreground: oklch(0.95 0.01 250);
+  --border: oklch(0.34 0.02 255);
+  --input: oklch(0.36 0.02 255);
+  --ring: oklch(0.7 0.11 250);
+  --brand-tint: oklch(0.83 0.09 245);
 }
 
 @layer base {
@@ -91,7 +125,8 @@
 }
 
 @media print {
-  :root {
+  /* The laudo prints on white paper even when the screen is in dark mode. */
+  :root, .dark {
     --background: var(--report-paper);
     --foreground: var(--report-ink);
     --card: var(--report-paper);
