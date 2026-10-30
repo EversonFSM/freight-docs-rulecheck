@@ -76,3 +76,15 @@ describe("valor sugerido do Campo 22", () => {
     expect(s).toContain("Soma: a confirmar");
   });
 });
+
+describe("Campo 11 e GASTOS A FOB", () => {
+  it("destino do CRT/Campo 11 classifica o trecho como internacional", () => {
+    const r = reconcileFreight({ legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Frete ate Rosario", value: 2500 }], total: 3500, external: 2500, customs: "Uruguaiana", itinerary: null, destination: "Rosario, Argentina", campo11: "24 pallets" });
+    expect(r.legs.map((l) => l.kind)).toEqual(["national", "international"]);
+  });
+  it("GASTOS A FOB é gasto adicional e entra na soma do Campo 15", () => {
+    const r = reconcileFreight({ legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Uruguaiana - Buenos Aires AR", value: 2500 }, { description: "GASTOS A FOB", value: 300 }], total: 3800, external: 2500, customs: "Uruguaiana", itinerary: null });
+    expect(r.legs[2]!.kind).toBe("extra");
+    expect(r.totalStatus).toBe("ok");
+  });
+});
