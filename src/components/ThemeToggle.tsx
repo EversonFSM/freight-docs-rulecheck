@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { applyTheme, readStoredTheme, resolveTheme, THEME_KEY, type Theme } from "@/lib/theme";
 
 /**
  * Header control that switches between light and dark, keeps the choice in the
  * browser and follows the system while no choice exists yet.
  */
-export function ThemeToggle() {
+export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState<Theme | null>(null);
 
   useEffect(() => {
