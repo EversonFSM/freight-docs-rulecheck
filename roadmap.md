@@ -16,3 +16,4 @@
 - [x] Campo 17 x número da Commercial Invoice (ignora Shipment/SO/PO/DN/Delivery); 73 testes passaram.
 - [x] Modo escuro no cabeçalho: alternância, preferência salva no navegador e seguimento da preferência do sistema; laudo impresso sempre em papel branco; 77 testes passaram e a tela foi verificada nos dois temas.
 - [x] Frete: Campo 22 classificado e Campos 15/19 com status "A confirmar" sem respaldo documental; 81 testes passaram.
+- [x] Valor sugerido do Campo 22 e minuta: trechos detalhados, trecho sem valor fica a confirmar, gastos adicionais separados, soma x Campo 15; 83 testes passaram.

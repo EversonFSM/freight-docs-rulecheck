@@ -2,7 +2,7 @@
 // reconciliation of CRT freight: Campo 22 legs x Campo 15 (total) x Campo 19 (external), using Campo 18.
 
 export type Country = "AR" | "UY" | "PY" | "BO" | "CL";
-export type LegKind = "national" | "international" | "unknown";
+export type LegKind = "national" | "international" | "extra" | "unknown";
 export type FreightStatus = "ok" | "warn" | "div";
 
 export type Crossing = { country: Country; br: string[]; foreign: string[]; label: string; note?: string | undefined };
@@ -80,9 +80,13 @@ export function detectBorder(...texts: (string | null | undefined)[]): BorderDet
   return { crossing: best, transit, country, label };
 }
 
+/** Additional charges in Campo 22 that are not a freight leg (customs, tolls, insurance, fees...). */
+const EXTRA_RE = / (gastos? adiciona\w*|despesas?|desp|taxas?|tarifas?|pedagios?|seguro|armazenagem|estadia|estadias|ad valorem|advalorem|gris|escolta|carga e descarga|descarga|carregamento|despachante|honorarios|sobretaxa|adicional|thc|desconsolidacao) /;
+
 /** Classifies a Campo 22 freight leg as national (origin → border) or international (border → destination). */
 export function classifyLeg(description: string | null | undefined, border: BorderDetection): LegKind {
   const t = clean(description);
+  if (EXTRA_RE.test(t)) return "extra";
   if (/ (nacional|domestico|interno|trecho brasileiro|territorio brasileiro|ate a fronteira|ate fronteira|origem (a|ao|ate|x) fronteira) /.test(t)) return "national";
   if (/ (internacional|externo|exterior|fronteira (a|ao|ate|x) destino|alem da fronteira|ate o destino) /.test(t)) return "international";
   const foreignPlace = CROSSINGS.some((c) => has(t, c.foreign)) || countriesIn(t).some((c) => c !== "BR");
@@ -92,7 +96,7 @@ export function classifyLeg(description: string | null | undefined, border: Bord
   return "unknown";
 }
 
-export const LEG_LABEL: Record<LegKind, string> = { national: "Nacional (origem → fronteira)", international: "Internacional (fronteira → destino)", unknown: "Trecho não classificado" };
+export const LEG_LABEL: Record<LegKind, string> = { national: "Nacional (origem → fronteira)", international: "Internacional (fronteira → destino)", extra: "Gasto adicional", unknown: "Trecho não classificado" };
 
 type Leg = { description: string | null; value: number | null };
 export type FreightInput = { legs: Leg[]; total: number | null; external: number | null; customs: string | null; itinerary: string | null; currency?: string | null };
@@ -118,8 +122,9 @@ export function reconcileFreight(i: FreightInput): FreightReconciliation {
   const missingValue = i.legs.filter((l) => l.value == null);
   const legs = i.legs.filter((l) => l.value != null).map((l) => ({ ...l, kind: classifyLeg(l.description, border) }));
   // With exactly two legs and one classified, the other is the complement.
-  if (legs.length === 2) {
-    const [a, b] = legs as [typeof legs[0], typeof legs[0]];
+  const freightLegs = legs.filter((l) => l.kind !== "extra");
+  if (freightLegs.length === 2) {
+    const [a, b] = freightLegs as [typeof legs[0], typeof legs[0]];
     if (a.kind !== "unknown" && b.kind === "unknown") b.kind = a.kind === "national" ? "international" : "national";
     if (b.kind !== "unknown" && a.kind === "unknown") a.kind = b.kind === "national" ? "international" : "national";
   }
@@ -142,15 +147,16 @@ export function reconcileFreight(i: FreightInput): FreightReconciliation {
   let externalStatus: FreightStatus = "warn", externalLeg: number | null = null, externalDetail = "A confirmar: Campo 19 ou trechos do Campo 22 não informados.";
   if (i.external != null && legs.length) {
     const idx = legs.map((l, k) => (near(l.value ?? NaN, i.external!) ? k : -1)).filter((k) => k >= 0);
-    const pick = idx.find((k) => legs[k]!.kind === "international") ?? idx[0];
+    const pick = idx.find((k) => legs[k]!.kind === "international") ?? idx.find((k) => legs[k]!.kind !== "extra") ?? idx[0];
     if (pick != null) {
       externalLeg = pick;
       const l = legs[pick]!;
-      externalStatus = l.kind === "unknown" ? "warn" : "ok";
+      externalStatus = l.kind === "unknown" || l.kind === "extra" ? "warn" : "ok";
       externalDetail = l.kind === "national"
         ? `Campo 19 (${fmt(i.external, cur)}) reflete o trecho até a fronteira "${l.description ?? "—"}" — aceito quando a aduana compradora externa (ex.: Argentina ou Bolívia) é a referência.`
         : l.kind === "international"
           ? `Campo 19 (${fmt(i.external, cur)}) reflete o trecho internacional além da fronteira "${l.description ?? "—"}".`
+          : l.kind === "extra" ? `A confirmar: Campo 19 (${fmt(i.external, cur)}) coincide com o gasto adicional "${l.description ?? "—"}", não com um trecho de frete.`
           : `A confirmar: Campo 19 (${fmt(i.external, cur)}) coincide com o trecho "${l.description ?? "—"}", mas o Campo 22 não permite classificá-lo como nacional ou internacional.`;
     } else {
       externalStatus = "div";
@@ -159,4 +165,34 @@ export function reconcileFreight(i: FreightInput): FreightReconciliation {
   }
   const status: FreightStatus = [totalStatus, externalStatus].includes("div") ? "div" : [totalStatus, externalStatus].includes("warn") || toConfirm.length ? "warn" : "ok";
   return { toConfirm, status, border, legs, sum, totalStatus, totalDetail, externalStatus, externalDetail, externalLeg };
+}
+
+/**
+ * Detailed "Valor sugerido" for Campo 22: one line per freight leg, additional charges listed apart,
+ * and the sum checked against Campo 15. Never fills a missing value (not even by difference).
+ */
+export function freightSuggestion(r: FreightReconciliation, i: FreightInput): string {
+  const cur = i.currency ?? "";
+  const missing = i.legs.filter((l) => l.value == null);
+  const freight = r.legs.filter((l) => l.kind !== "extra");
+  const extras = r.legs.filter((l) => l.kind === "extra");
+  const lines: string[] = ["Trechos de frete:"];
+  freight.forEach((l, k) => lines.push(`${k + 1}) ${LEG_LABEL[l.kind]} — ${l.description ?? "trecho"}: ${fmt(l.value, cur)}`));
+  missing.forEach((l) => lines.push(`- ${l.description ?? "trecho"}: valor a confirmar com o transportador (não informado no CRT)`));
+  if (!freight.length && !missing.length) lines.push("- Desdobrar o frete em trecho nacional (origem → fronteira) e internacional (fronteira → destino), com valores do transportador");
+  else if (freight.length === 1 && !missing.length) lines.push("- Frete em trecho único: desdobrar em nacional e internacional com valores do transportador");
+  const fSum = freight.reduce((s, l) => s + (l.value ?? 0), 0);
+  if (freight.length) lines.push(`Subtotal do frete: ${fmt(fSum, cur)}`);
+  if (extras.length) {
+    lines.push("Gastos adicionais (separados do frete):");
+    extras.forEach((l) => lines.push(`- ${l.description ?? "gasto"}: ${fmt(l.value, cur)}`));
+    lines.push(`Subtotal de gastos adicionais: ${fmt(extras.reduce((s, l) => s + (l.value ?? 0), 0), cur)}`);
+  }
+  const parts = [freight.length ? "frete" : "", extras.length ? "gastos adicionais" : ""].filter(Boolean).join(" + ");
+  const check = r.totalStatus === "ok" ? "confere" : r.totalStatus === "div" ? "diverge" : "a confirmar";
+  lines.push(missing.length || r.sum == null
+    ? `Soma: a confirmar — não fechada sem todos os valores · Campo 15: ${fmt(i.total, cur)}`
+    : `Soma (${parts}): ${fmt(r.sum, cur)} · Campo 15: ${fmt(i.total, cur)} → ${check}`);
+  lines.push(`Campo 19: ${fmt(i.external, cur)} — deve ser igual a um dos trechos de frete`);
+  return lines.join("\n");
 }
