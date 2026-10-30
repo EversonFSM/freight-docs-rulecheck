@@ -81,12 +81,13 @@ export function detectBorder(...texts: (string | null | undefined)[]): BorderDet
 }
 
 /** Additional charges in Campo 22 that are not a freight leg (customs, tolls, insurance, fees...). */
-const EXTRA_RE = / (gastos? adiciona\w*|despesas?|desp|taxas?|tarifas?|pedagios?|seguro|armazenagem|estadia|estadias|ad valorem|advalorem|gris|escolta|carga e descarga|descarga|carregamento|despachante|honorarios|sobretaxa|adicional|thc|desconsolidacao) /;
+const EXTRA_RE = / (gastos?|gastos? a fob|gastos? adiciona\w*|despesas?|desp|taxas?|tarifas?|pedagios?|seguro|armazenagem|estadia|estadias|ad valorem|advalorem|gris|escolta|carga e descarga|descarga|carregamento|despachante|honorarios|sobretaxa|adicional|thc|desconsolidacao) /;
 
 /** Classifies a Campo 22 freight leg as national (origin → border) or international (border → destination). */
-export function classifyLeg(description: string | null | undefined, border: BorderDetection): LegKind {
+export function classifyLeg(description: string | null | undefined, border: BorderDetection, destinations: string[] = []): LegKind {
   const t = clean(description);
   if (EXTRA_RE.test(t)) return "extra";
+  if (destinations.some((d) => t.includes(d))) return "international";
   if (/ (nacional|domestico|interno|trecho brasileiro|territorio brasileiro|ate a fronteira|ate fronteira|origem (a|ao|ate|x) fronteira) /.test(t)) return "national";
   if (/ (internacional|externo|exterior|fronteira (a|ao|ate|x) destino|alem da fronteira|ate o destino) /.test(t)) return "international";
   const foreignPlace = CROSSINGS.some((c) => has(t, c.foreign)) || countriesIn(t).some((c) => c !== "BR");
@@ -99,7 +100,7 @@ export function classifyLeg(description: string | null | undefined, border: Bord
 export const LEG_LABEL: Record<LegKind, string> = { national: "Nacional (origem → fronteira)", international: "Internacional (fronteira → destino)", extra: "Gasto adicional", unknown: "Trecho não classificado" };
 
 type Leg = { description: string | null; value: number | null };
-export type FreightInput = { legs: Leg[]; total: number | null; external: number | null; customs: string | null; itinerary: string | null; currency?: string | null };
+export type FreightInput = { legs: Leg[]; total: number | null; external: number | null; customs: string | null; itinerary: string | null; currency?: string | null; /** CRT destination and Campo 11 text: foreign places that mark the international leg. */ destination?: string | null; campo11?: string | null };
 export type FreightReconciliation = {
   status: FreightStatus;
   border: BorderDetection;
@@ -117,10 +118,23 @@ export const TO_CONFIRM_LABEL = "A confirmar";
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.01, Math.abs(b) * 0.005);
 const fmt = (v: number | null, cur = "") => (v == null ? "—" : `${cur ? cur + " " : ""}${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
+const BR_PLACES = new Set(CROSSINGS.flatMap((c) => c.br));
+/** Foreign destination places (cleaned, padded) from the CRT destination and Campo 11 text. */
+export function destinationPlaces(...texts: (string | null | undefined)[]): string[] {
+  const out = new Set<string>();
+  for (const c of CROSSINGS) for (const f of c.foreign) if (texts.some((x) => clean(x).includes(` ${f} `))) out.add(` ${f} `);
+  for (const x of texts.slice(0, 1)) {
+    const city = clean((x ?? "").split(/[,/\-(]/)[0]).trim();
+    if (city.length >= 4 && !BR_PLACES.has(city) && !COUNTRY_RE.BR.test(` ${city} `)) out.add(` ${city} `);
+  }
+  return [...out];
+}
+
 export function reconcileFreight(i: FreightInput): FreightReconciliation {
-  const border = detectBorder(i.customs, i.itinerary, ...i.legs.map((l) => l.description));
+  const border = detectBorder(i.customs, i.itinerary, i.campo11, ...i.legs.map((l) => l.description));
+  const destinations = destinationPlaces(i.destination, i.campo11);
   const missingValue = i.legs.filter((l) => l.value == null);
-  const legs = i.legs.filter((l) => l.value != null).map((l) => ({ ...l, kind: classifyLeg(l.description, border) }));
+  const legs = i.legs.filter((l) => l.value != null).map((l) => ({ ...l, kind: classifyLeg(l.description, border, destinations) }));
   // With exactly two legs and one classified, the other is the complement.
   const freightLegs = legs.filter((l) => l.kind !== "extra");
   if (freightLegs.length === 2) {

@@ -87,7 +87,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
 
   const customs = [crt?.customs_exit, crt?.customs_border].filter(Boolean).join(" / ");
   const fCur = crt?.freight_currency ?? "";
-  const frInput = { legs: crt?.freight_legs ?? [], total: crt?.freight_total ?? null, external: crt?.freight_external ?? null, customs, itinerary: crt?.itinerary ?? null, currency: fCur };
+  const frInput = { legs: crt?.freight_legs ?? [], total: crt?.freight_total ?? null, external: crt?.freight_external ?? null, customs, itinerary: crt?.itinerary ?? null, currency: fCur, destination: crt?.destination ?? null, campo11: [crt?.packaging_description, ...(crt?.items ?? []).map((it) => it.description)].filter(Boolean).join(" | ") || null };
   const fr = reconcileFreight(frInput);
   const frSuggested = freightSuggestion(fr, frInput);
   const legs = fr.legs;
