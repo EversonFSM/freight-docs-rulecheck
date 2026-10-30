@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectBorder, reconcileFreight } from "@/lib/borders";
+import { detectBorder, freightSuggestion, reconcileFreight } from "@/lib/borders";
 
 describe("fronteiras e frete do CRT", () => {
   it("reconhece Uruguaiana x Paso de los Libres", () => {
@@ -54,5 +54,25 @@ describe("frete a confirmar", () => {
   it("divergência real continua divergente", () => {
     const r = reconcileFreight({ legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Uruguaiana - Buenos Aires AR", value: null }], total: 3500, external: 1800, customs: null, itinerary: null });
     expect(r.status).toBe("div");
+  });
+});
+
+describe("valor sugerido do Campo 22", () => {
+  const base = { total: 3700, external: 2500, customs: "Uruguaiana", itinerary: null, currency: "USD" };
+  it("separa gastos adicionais do frete e confere a soma com o Campo 15", () => {
+    const i = { ...base, legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Uruguaiana - Buenos Aires AR", value: 2500 }, { description: "Despesas aduaneiras", value: 200 }] };
+    const r = reconcileFreight(i);
+    expect(r.legs.map((l) => l.kind)).toEqual(["national", "international", "extra"]);
+    const s = freightSuggestion(r, i);
+    expect(s).toContain("Gastos adicionais (separados do frete):\n- Despesas aduaneiras: USD 200,00");
+    expect(s).toContain("Subtotal do frete: USD 3.500,00");
+    expect(s).toContain("Campo 15: USD 3.700,00 → confere");
+  });
+  it("trecho sem valor não é inventado nem calculado por diferença", () => {
+    const i = { ...base, legs: [{ description: "Caxias do Sul - Uruguaiana", value: 1000 }, { description: "Uruguaiana - Buenos Aires AR", value: null }] };
+    const s = freightSuggestion(reconcileFreight(i), i);
+    expect(s).toContain("Uruguaiana - Buenos Aires AR: valor a confirmar com o transportador");
+    expect(s).not.toContain("2.700,00");
+    expect(s).toContain("Soma: a confirmar");
   });
 });
