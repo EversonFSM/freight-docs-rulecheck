@@ -103,13 +103,19 @@ export type FreightReconciliation = {
   sum: number | null;
   totalStatus: FreightStatus; totalDetail: string;
   externalStatus: FreightStatus; externalDetail: string; externalLeg: number | null;
+  /** Reasons the freight check lacks documentary support; any entry keeps the status "A confirmar". */
+  toConfirm: string[];
 };
+
+/** Label for freight checks that are not divergent but lack documentary support. */
+export const TO_CONFIRM_LABEL = "A confirmar";
 
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.01, Math.abs(b) * 0.005);
 const fmt = (v: number | null, cur = "") => (v == null ? "—" : `${cur ? cur + " " : ""}${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
 export function reconcileFreight(i: FreightInput): FreightReconciliation {
   const border = detectBorder(i.customs, i.itinerary, ...i.legs.map((l) => l.description));
+  const missingValue = i.legs.filter((l) => l.value == null);
   const legs = i.legs.filter((l) => l.value != null).map((l) => ({ ...l, kind: classifyLeg(l.description, border) }));
   // With exactly two legs and one classified, the other is the complement.
   if (legs.length === 2) {
@@ -119,29 +125,38 @@ export function reconcileFreight(i: FreightInput): FreightReconciliation {
   }
   const cur = i.currency ?? "";
   const sum = legs.length ? legs.reduce((s, l) => s + (l.value ?? 0), 0) : null;
-  const totalStatus: FreightStatus = sum == null || i.total == null ? "warn" : near(sum, i.total) ? "ok" : "div";
+  const toConfirm: string[] = [];
+  if (!legs.length) toConfirm.push("Campo 22 sem trechos de frete valorados.");
+  if (missingValue.length) toConfirm.push(`Campo 22 com ${missingValue.length} trecho(s) sem valor legível: ${missingValue.map((l) => l.description ?? "trecho").join(", ")}.`);
+  if (i.total == null) toConfirm.push("Campo 15 sem total de frete.");
+  if (i.external == null) toConfirm.push("Campo 19 sem frete externo.");
+  if (!border.country) toConfirm.push("Campo 18 sem fronteira reconhecida (Brasil x AR/UY/PY/BO/CL).");
+  const unknown = legs.filter((l) => l.kind === "unknown");
+  if (unknown.length) toConfirm.push(`Trecho(s) do Campo 22 sem classificação nacional/internacional: ${unknown.map((l) => l.description ?? "trecho").join(", ")}.`);
+  const totalStatus: FreightStatus = sum == null || i.total == null || missingValue.length ? "warn" : near(sum, i.total) ? "ok" : "div";
   const totalDetail = totalStatus === "warn"
-    ? "Trechos do Campo 22 ou total do Campo 15 não informados para conferir a soma."
+    ? `A confirmar: ${missingValue.length && sum != null && i.total != null ? "há trecho do Campo 22 sem valor, a soma não pode ser fechada" : "trechos do Campo 22 ou total do Campo 15 não informados"}.`
     : totalStatus === "ok" ? `Soma dos trechos do Campo 22 (${fmt(sum, cur)}) confere com o Campo 15.`
     : `Soma dos trechos do Campo 22 (${fmt(sum, cur)}) difere do Campo 15 (${fmt(i.total, cur)}).`;
 
-  let externalStatus: FreightStatus = "warn", externalLeg: number | null = null, externalDetail = "Campo 19 ou trechos do Campo 22 não informados.";
+  let externalStatus: FreightStatus = "warn", externalLeg: number | null = null, externalDetail = "A confirmar: Campo 19 ou trechos do Campo 22 não informados.";
   if (i.external != null && legs.length) {
     const idx = legs.map((l, k) => (near(l.value ?? NaN, i.external!) ? k : -1)).filter((k) => k >= 0);
     const pick = idx.find((k) => legs[k]!.kind === "international") ?? idx[0];
     if (pick != null) {
-      externalStatus = "ok"; externalLeg = pick;
+      externalLeg = pick;
       const l = legs[pick]!;
+      externalStatus = l.kind === "unknown" ? "warn" : "ok";
       externalDetail = l.kind === "national"
         ? `Campo 19 (${fmt(i.external, cur)}) reflete o trecho até a fronteira "${l.description ?? "—"}" — aceito quando a aduana compradora externa (ex.: Argentina ou Bolívia) é a referência.`
         : l.kind === "international"
           ? `Campo 19 (${fmt(i.external, cur)}) reflete o trecho internacional além da fronteira "${l.description ?? "—"}".`
-          : `Campo 19 (${fmt(i.external, cur)}) coincide com o trecho "${l.description ?? "—"}" (classificação nacional/internacional não identificada).`;
+          : `A confirmar: Campo 19 (${fmt(i.external, cur)}) coincide com o trecho "${l.description ?? "—"}", mas o Campo 22 não permite classificá-lo como nacional ou internacional.`;
     } else {
       externalStatus = "div";
       externalDetail = `Campo 19 (${fmt(i.external, cur)}) não coincide com nenhum trecho desdobrado do Campo 22 (${legs.map((l) => fmt(l.value, cur)).join(" / ")}).`;
     }
   }
-  const status: FreightStatus = [totalStatus, externalStatus].includes("div") ? "div" : [totalStatus, externalStatus].includes("warn") || !border.country ? "warn" : "ok";
-  return { status, border, legs, sum, totalStatus, totalDetail, externalStatus, externalDetail, externalLeg };
+  const status: FreightStatus = [totalStatus, externalStatus].includes("div") ? "div" : [totalStatus, externalStatus].includes("warn") || toConfirm.length ? "warn" : "ok";
+  return { toConfirm, status, border, legs, sum, totalStatus, totalDetail, externalStatus, externalDetail, externalLeg };
 }
