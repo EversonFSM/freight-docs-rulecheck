@@ -20,4 +20,4 @@
 - [x] Campo 22: destino do CRT/Campo 11 marca o trecho internacional; "GASTOS A FOB" como gasto adicional somado no Campo 15; 85 testes passaram.
 - [x] CC-e: reconhecer evento 110110 e ler o texto da correção localmente; 89 testes passaram.
 - [x] Conferir quantidade de NF-e anexadas x listadas na DU-E independentemente do vínculo; CC-e excluídas, arquivos pendentes preservam Atenção, referências repetidas não inflam a lista; 103 testes passaram e Conforme/Atenção/Divergente verificados na tela com extrações simuladas, sem consumir IA.
-- [ ] Detectar NF-e duplicadas por número/série, excluir repetições da contagem e valores e verificar alerta na tela/testes.
+- [x] Detectar NF-e duplicadas por número/série, excluir repetições da contagem, vínculo, itens e valores; alerta identifica nota e arquivos, 111 testes passaram e tela verificada com XML/PDF fictícios e extrações simuladas.
