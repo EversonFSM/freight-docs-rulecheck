@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
 import { reconcileNfLink, reconcileNfQuantity, reconcileNfDuplicates, nfLabel, type NfAttachmentCounts } from "@/lib/nfe-link";
+import { checkItemDescription } from "@/lib/item-descriptions";
 import { reconcilePackaging } from "@/lib/packaging";
 import { reconcileFreight, freightSuggestion, COUNTRY_NAME, LEG_LABEL, TO_CONFIRM_LABEL } from "@/lib/borders";
 import { buildRectificationDraft } from "@/lib/rectification-draft";
@@ -138,7 +139,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
   ] : [];
   const fields: CrtField[] = crt ? [
     { campo: 3, nome: "Transportador", atual: crt.carrier ?? "—", sugerido: sCarrier === "ok" ? crt.carrier ?? "—" : `Validar entre ${[crt.carrier, ...plCarriers].filter(Boolean).join(" e ")}`, motivo: "Transportadora do CRT difere da indicada nos romaneios.", status: sCarrier },
-    { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes (${pack.crText}) — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}`, sugerido: `${n(plVol)} volumes (${pack.suggested}) — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${sPack !== "ok" ? pack.detail + " " : ""}${hazards.status !== "ok" ? hazards.detail : ""}`, status: worst([sVol, sPack, hazards.status, items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
+    { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes (${pack.crText}) — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}${items.filter((i) => i.descCheck?.crt).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descCheck!.crt}`).join("")}`, sugerido: `${n(plVol)} volumes (${pack.suggested}) — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}${items.filter((i) => i.descCheck?.commercial).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descDiv ? i.descCheck!.commercial : i.descCheck!.crt}`).join("")}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${sPack !== "ok" ? pack.detail + " " : ""}${hazards.status !== "ok" ? hazards.detail : ""}${items.filter((i) => i.descDiv).map((i) => ` Descrição da mercadoria (NCM ${i.ncm}) no CRT "${i.descCheck!.crt}" diverge da ${i.descCheck!.source === "invoice" ? "Invoice" : "NF-e"} "${i.descCheck!.commercial}".`).join("")}`, status: worst([sVol, sPack, hazards.status, items.some((i) => i.descDiv) ? "div" : "ok", items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
     { campo: 12, nome: "Peso Bruto e Peso Líquido (kg)", atual: `P.B. ${n(crt.gross_weight_kg, 3)} kg · P.L. ${n(crt.net_weight_kg, 3)} kg`, sugerido: `P.B. ${n(plGross, 3)} kg · P.L. ${n(plNet, 3)} kg`, motivo: "Pesos divergem da soma dos Packing Lists.", status: worst([sGross, sNet]) },
     { campo: 13, nome: "Volume em m³ (Cubagem)", atual: `${n(crt.cbm, 5)} m³`, sugerido: `${n(plCbm, 5)} m³`, motivo: "Cubagem diverge da soma dos Packing Lists.", status: sCbm },
     { campo: 14, nome: "Valor da Mercadoria e Moeda (Incoterm)", atual: `${crt.incoterm ?? "—"} ${crt.currency ?? ""} ${n(crt.total_value, 2)}`, sugerido: `${incoterms[0] ?? "—"} ${currency} ${n(invVal, 2)}`, motivo: "Valor/Incoterm diverge das faturas.", status: worst([sValCrt, sInc]) },
@@ -278,7 +279,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
               {items.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">Nenhum item com NCM identificado.</td></tr>}
               {items.map((it) => (
                 <tr key={it.ncm} className="border-t align-top">
-                  <td className="px-4 py-3 font-mono">{it.ncm}</td><td className="px-4 py-3">{it.desc}</td>
+                  <td className="px-4 py-3 font-mono">{it.ncm}</td><td className="px-4 py-3">{it.desc}{it.descDiv && <div className="mt-1 flex items-start gap-1 text-xs font-medium text-destructive"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /><span>CRT declara: {it.descCheck!.crt}</span></div>}</td>
                   {KEYS.map((k) => <td key={k} className="px-4 py-3 text-center font-mono text-xs">{k in it.qty ? (it.qty[k] ? n(it.qty[k]) : "✓") : <span className="text-muted-foreground">—</span>}</td>)}
                   <td className="px-4 py-3"><Badge s={it.s} /></td>
                 </tr>
