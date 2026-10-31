@@ -1,3 +1,4 @@
+import { buildCrtCoverage } from "@/lib/crt-fields";
 import { cceRegistered } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
@@ -149,6 +150,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
     { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn", lbl: TO_CONFIRM_LABEL },
     { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: frSuggested, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" ") || fr.toConfirm.join(" "), status: sFreight, lbl: sFreight === "warn" ? TO_CONFIRM_LABEL : undefined },
   ] : [];
+  const coverage = crt ? buildCrtCoverage(crt, inv, Object.fromEntries(fields.map((f) => [f.campo, f.status]))) : [];
 
 
   const findings: Finding[] = [];
@@ -269,6 +271,21 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
           ))}
         </div>
       </div>
+
+      {coverage.length > 0 && (
+        <div className="mt-6 rounded-lg border bg-card">
+          <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3"><Truck className="h-4 w-4 text-primary" /><h3 className="font-bold">Cobertura dos 24 campos do CRT</h3><span className="ml-auto text-xs text-muted-foreground">{coverage.filter((c) => c.status === "ok").length}/24 conformes</span></div>
+          <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
+            {coverage.map((c) => (
+              <div key={c.campo} className="bg-card p-4">
+                <div className="flex items-start justify-between gap-2"><span className="text-xs font-semibold text-muted-foreground">Campo {c.campo} · {c.nome}</span><Badge s={c.status} /></div>
+                <div className="mt-1 whitespace-pre-line break-words text-sm font-medium">{c.valor}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{c.nota}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 overflow-hidden rounded-lg border bg-card">
         <div className="flex items-center gap-2 border-b px-5 py-3"><PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Conciliação de Itens</h3><span className="ml-auto font-mono text-xs text-muted-foreground">quantidades por documento</span></div>

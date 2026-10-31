@@ -12,6 +12,8 @@ const PACKAGING_PROMPT = BORDER_PROMPT + " Embalagens: 'packaging_description' �
 
 const VALUE_PROMPT = " Valores: na Commercial Invoice, 'freight_value' é o frete internacional destacado e 'insurance_value' o seguro internacional destacado (corpo, rodapé ou observações, ex.: INTERNATIONAL FREIGHT, FREIGHT, INSURANCE, SEGURO); null se não destacados. 'total_value' continua sendo o total da Invoice. No CRT, 'total_value'/'currency'/'incoterm' vêm do Campo 14; 'goods_value_declared' é o valor do Campo 16 (Declaração do Valor das Mercadorias), com 'goods_value_currency' e 'goods_value_incoterm' (ex.: FCA) ali indicados. No CRT também extraia 'freight_value' e 'insurance_value' quando frete INTERNACIONAL e seguro estiverem explicitamente destacados nos campos ou observações; não use automaticamente o frete total do Campo 15, que pode incluir trecho nacional. Na DU-E, extraia separadamente 'vmcv' (Valor da Mercadoria na Condição de Venda) e 'vmle' (Valor da Mercadoria no Local de Embarque), como números decimais JSON. Preserve a moeda declarada em 'currency'; não converta valores. Use os totais declarados; se houver apenas valores por item, some cada coluna separadamente somente se todos os itens tiverem valor legível e a mesma moeda. 'total_value' da DU-E é o VMCV, nunca o VMLE. Não deduza VMLE a partir de VMCV ou de outros documentos: use null quando ausente. Fora da DU-E, vmcv/vmle são null; fora da Invoice/CRT, os campos específicos de frete, seguro e Campo 16 são null. Estas instruções específicas prevalecem sobre a orientação geral de deixar campos de frete vazios fora do CRT.";
 
+const CRT_FIELDS_PROMPT = " CRT, demais campos (null fora do CRT ou se ausentes): Campo 1 'exporter' (remetente), Campo 4 'importer' (destinatário), Campo 5 'consignee' (consignatário), Campo 6 'notify_party' (notificar a), Campo 7 'issue_place' (local e país de emissão), Campo 8 'pickup_place_date' (local, país e data em que o transportador assume a carga), Campo 9 'delivery_place_deadline' (local, país e prazo de entrega), Campo 10 'successive_carriers' (transportadores sucessivos), Campo 20 'cod_value' (valor do reembolso contra entrega, número), Campos 21/23/24 'sender_signature'/'carrier_signature'/'consignee_signature' (nome e data da assinatura/carimbo, ou 'Assinado' se só houver assinatura visível). Copie o texto como consta.";
+
 const MAX_BYTES = 15 * 1024 * 1024;
 const DOC_NAMES: Record<string, string> = {
   invoice: "Commercial Invoice (fatura comercial)",
@@ -40,6 +42,7 @@ const SCHEMA = {
     nfe_refs: { type: "array", items: { type: "object", additionalProperties: false, properties: { number: S, series: S }, required: ["number", "series"] } },
     packaging_description: S,
     freight_value: N, insurance_value: N, goods_value_declared: N, goods_value_currency: S, goods_value_incoterm: S,
+    consignee: S, notify_party: S, issue_place: S, pickup_place_date: S, delivery_place_deadline: S, successive_carriers: S, cod_value: N, sender_signature: S, carrier_signature: S, consignee_signature: S,
     packages: { type: "array", items: { type: "object", additionalProperties: false, properties: { kind: S, quantity: N, description: S }, required: ["kind", "quantity", "description"] } },
     items: {
       type: "array",
@@ -55,7 +58,7 @@ const SCHEMA = {
     "un_number", "risk_class",
     "doc_number", "issue_date", "exporter", "importer", "carrier", "vehicle_plate", "incoterm", "currency",
     "total_value", "total_value_brl", "vmcv", "vmle", "nfe_series", "nfe_refs", "gross_weight_kg", "net_weight_kg", "volumes", "cbm", "origin",
-    "destination", "customs_exit", "customs_border", "itinerary", "freight_currency", "freight_payment", "freight_total", "freight_external", "freight_legs", "referenced_documents", "nfe_access_keys", "packaging_description", "packages", "freight_value", "insurance_value", "goods_value_declared", "goods_value_currency", "goods_value_incoterm", "items",
+    "destination", "customs_exit", "customs_border", "itinerary", "freight_currency", "freight_payment", "freight_total", "freight_external", "freight_legs", "referenced_documents", "nfe_access_keys", "packaging_description", "packages", "freight_value", "insurance_value", "goods_value_declared", "goods_value_currency", "goods_value_incoterm", "consignee", "notify_party", "issue_place", "pickup_place_date", "delivery_place_deadline", "successive_carriers", "cod_value", "sender_signature", "carrier_signature", "consignee_signature", "items",
   ],
 };
 
@@ -113,7 +116,7 @@ export const Route = createFileRoute("/api/extract")({
             model: "google/gemini-3.8-flash",
             stream: true,
             store: false,
-            messages: [{ role: "system", content: SYSTEM_PROMPT + DANGEROUS_GOODS_PROMPT + PACKAGING_PROMPT + VALUE_PROMPT }, { role: "user", content }],
+            messages: [{ role: "system", content: SYSTEM_PROMPT + DANGEROUS_GOODS_PROMPT + PACKAGING_PROMPT + VALUE_PROMPT + CRT_FIELDS_PROMPT }, { role: "user", content }],
             response_format: { type: "json_schema", json_schema: { name: "documento_comex", strict: true, schema: SCHEMA } },
           }),
         }).catch(() => null);
