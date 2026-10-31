@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reconcileNfLink, reconcileNfQuantity, reconcileNfDuplicates, deduplicateNfDocs } from "@/lib/nfe-link";
+import { parseNfText, reconcileNfLink, reconcileNfQuantity, reconcileNfDuplicates, deduplicateNfDocs } from "@/lib/nfe-link";
 import type { ExtractedDoc } from "@/lib/extraction-schema";
 import type { FileExtraction } from "@/lib/extraction-schema";
 
@@ -112,5 +112,25 @@ describe("NF-e duplicadas por número e série", () => {
   });
   it("duplicidade não esconde arquivo ainda pendente", () => {
     expect(reconcileNfQuantity([nfFile("123"), nfFile("123"), dueFile(["123"])], { nf: 3, due: 1 })).toMatchObject({ status: "warn", attached: 2, difference: null });
+  });
+});
+
+describe("padrão Siscomex Série/Número", () => {
+  it("lê 010/000381511 como série 10, número 381511", () => {
+    expect(parseNfText("Série/Número 010/000381511")).toEqual([{ number: "381511", series: "10" }]);
+  });
+  it("lista estruturada prevalece sobre texto livre e não cria nota fantasma", () => {
+    const due = dueFile(["381511"]);
+    due.data.nfe_refs = [{ number: "000381511", series: "010" }];
+    due.data.referenced_documents = ["010/000381511", "NF 10/381511"];
+    const nf: FileExtraction = { docType: "nf", fileName: "nf.pdf", data: d({ doc_number: "000.381.511", nfe_series: "10" }) };
+    expect(reconcileNfQuantity([nf, due])).toMatchObject({ status: "ok", attached: 1, listed: 1 });
+    expect(reconcileNfLink([nf.data], [due.data]).status).toBe("ok");
+  });
+  it("só texto Siscomex conta uma nota", () => {
+    const due = dueFile([]);
+    due.data.referenced_documents = ["010/000381511"];
+    const nf: FileExtraction = { docType: "nf", fileName: "nf.pdf", data: d({ doc_number: "381511", nfe_series: "10" }) };
+    expect(reconcileNfQuantity([nf, due])).toMatchObject({ status: "ok", listed: 1 });
   });
 });

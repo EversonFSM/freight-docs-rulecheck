@@ -11,6 +11,10 @@ export const nfLabel = (r: NfRef) => `NF ${r.number}${r.series ? ` (Série ${r.s
 /** Parses free text such as "NF 123456 série 1", "NF-e nº 000.123.456/001". */
 export function parseNfText(text: string): NfRef[] {
   const out: NfRef[] = [];
+  // Siscomex "Série/Número" pattern (e.g. 010/000381511): series first, up to 3 digits; number 4-9 digits.
+  const sis = /(?<![\d./])(\d{1,3})\s*\/\s*(\d{4,9})(?![\d./])/g;
+  for (const m of text.matchAll(sis)) { const n = num(m[2]); if (n) out.push({ number: n, series: ser(m[1] ?? null) }); }
+  text = text.replace(sis, " ");
   const re = /\bn\.?\s*f\.?(?:-?e)?\b[^\d]{0,12}([\d.]{1,15})(?:\s*(?:\/|-|s[eé]rie|serie|s\.)\s*(?:n[ºo°.]?\s*)?(\d{1,3}))?/gi;
   for (const m of text.matchAll(re)) {
     const n = num(m[1]);
@@ -26,7 +30,8 @@ export function nfOf(d: ExtractedDoc): NfRef | null {
 
 export function dueRefs(d: ExtractedDoc): NfRef[] {
   const explicit = (d.nfe_refs ?? []).map((r) => ({ number: num(r.number), series: ser(r.series) })).filter((r) => r.number && r.number.length <= 9);
-  return [...explicit, ...d.referenced_documents.flatMap(parseNfText)];
+  // The structured list is authoritative; free text only fills in when it is empty.
+  return explicit.length ? explicit : d.referenced_documents.flatMap(parseNfText);
 }
 
 /** No deduplication without both explicit number and series; retain the first occurrence. */
