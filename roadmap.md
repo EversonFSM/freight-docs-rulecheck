@@ -19,3 +19,4 @@
 - [x] Valor sugerido do Campo 22 e minuta: trechos detalhados, trecho sem valor fica a confirmar, gastos adicionais separados, soma x Campo 15; 83 testes passaram.
 - [x] Campo 22: destino do CRT/Campo 11 marca o trecho internacional; "GASTOS A FOB" como gasto adicional somado no Campo 15; 85 testes passaram.
 - [x] CC-e: reconhecer evento 110110 e ler o texto da correção localmente; 89 testes passaram.
+- [ ] Conferir quantidade de NF-e anexadas x listadas na DU-E independentemente do vínculo; excluir CC-e e verificar testes/tela.
