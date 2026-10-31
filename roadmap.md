@@ -21,3 +21,4 @@
 - [x] CC-e: reconhecer evento 110110 e ler o texto da correção localmente; 89 testes passaram.
 - [x] Conferir quantidade de NF-e anexadas x listadas na DU-E independentemente do vínculo; CC-e excluídas, arquivos pendentes preservam Atenção, referências repetidas não inflam a lista; 103 testes passaram e Conforme/Atenção/Divergente verificados na tela com extrações simuladas, sem consumir IA.
 - [x] Detectar NF-e duplicadas por número/série, excluir repetições da contagem, vínculo, itens e valores; alerta identifica nota e arquivos, 111 testes passaram e tela verificada com XML/PDF fictícios e extrações simuladas.
+- [x] Campo 11 e Conciliação de Itens: descrição da mercadoria do CRT x Invoice/NF-e por NCM, divergência na minuta; 118 testes passaram.
