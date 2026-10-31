@@ -36,12 +36,13 @@ export function reconcileGoodsValue(i: GoodsValueInput): GoodsValueResult {
     const difference = Math.round((i.campo16 - expected) * 100) / 100;
     return { status: "div", expected, difference, detail: `Campo 16${tag}: ${c} ${fmt(i.campo16)} · esperado ${c} ${fmt(i.invoiceTotal)} − ${parts} = ${c} ${fmt(expected)}. Diferença de ${c} ${fmt(difference)}.`, action: "Conferir a memória de cálculo e retificar o Campo 16 ou a Invoice." };
   }
-  const ref = i.campo14 ?? i.invoiceTotal;
-  if (near(i.campo16, ref)) return { status: "ok", expected: ref, difference: 0, detail: `Sem frete/seguro destacados na Invoice: Campo 16${tag} (${c} ${fmt(i.campo16)}) equivale ao Campo 14/total.`, action: "Nenhuma ação necessária." };
+  // Referência é sempre o total das Invoices: o Campo 14 pode estar divergente.
+  const ref = i.invoiceTotal;
+  if (near(i.campo16, ref)) return { status: "ok", expected: ref, difference: 0, detail: `Sem frete/seguro destacados na Invoice: Campo 16${tag} (${c} ${fmt(i.campo16)}) equivale ao total das Invoices.`, action: "Nenhuma ação necessária." };
   const difference = Math.round((i.campo16 - ref) * 100) / 100;
   const net = [inc16, i.invoiceIncoterm?.toUpperCase().trim()].some((t) => t && NET_TERMS.includes(t));
   return net
-    ? { status: "div", expected: ref, difference, detail: `Incoterm de valor líquido e nenhum frete/seguro destacado na Invoice, mas o Campo 16 (${c} ${fmt(i.campo16)}) difere do Campo 14/total (${c} ${fmt(ref)}) em ${c} ${fmt(difference)}.`, action: "Retificar o Campo 16 ou destacar frete/seguro na Invoice." }
+    ? { status: "div", expected: ref, difference, detail: `Incoterm de valor líquido e nenhum frete/seguro destacado na Invoice, mas o Campo 16 (${c} ${fmt(i.campo16)}) difere do total das Invoices (${c} ${fmt(ref)}) em ${c} ${fmt(difference)}.`, action: "Retificar o Campo 16 ou destacar frete/seguro na Invoice." }
     : { status: "warn", expected: ref, difference, detail: `Campo 16 (${c} ${fmt(i.campo16)}) difere do total (${c} ${fmt(ref)}) em ${c} ${fmt(difference)}, mas a Invoice não destaca frete/seguro para justificar a dedução.`, action: "Confirmar os valores de frete e seguro na Invoice." };
 }
 
