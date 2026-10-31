@@ -11,7 +11,7 @@ import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-sche
 import { Button } from "@/components/ui/button";
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
-import { reconcileNfLink, nfLabel } from "@/lib/nfe-link";
+import { reconcileNfLink, reconcileNfQuantity, nfLabel, type NfAttachmentCounts } from "@/lib/nfe-link";
 import { reconcilePackaging } from "@/lib/packaging";
 import { reconcileFreight, freightSuggestion, COUNTRY_NAME, LEG_LABEL, TO_CONFIRM_LABEL } from "@/lib/borders";
 import { buildRectificationDraft } from "@/lib/rectification-draft";
@@ -38,7 +38,7 @@ const worst = (a: St[]): St => (a.includes("div") ? "div" : a.includes("warn") ?
 type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral"; lbl?: string | undefined };
 type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St; lbl?: string | undefined };
 
-export function LiveResults({ extractions, errors, onReset }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void }) {
+export function LiveResults({ extractions, errors, onReset, submittedCounts }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts }) {
   const rules = useIncotermRules();
   const by = (k: DocKey) => extractions.filter((e) => e.docType === k && !e.cce).map((e) => e.data);
   const cces = extractions.filter((e) => e.cce).map((e) => ({ file: e.fileName, ev: e.cce! }));
@@ -82,6 +82,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   const sInc: St = incoterms.length === 0 ? "warn" : incoterms.length === 1 ? "ok" : "div";
 
   const nfLink = reconcileNfLink(nf, due);
+  const nfQuantity = reconcileNfQuantity(extractions, submittedCounts);
   const sLink: St = nfLink.status;
 
   const plCarriers = [...new Set(pl.map((d) => d.carrier).filter(Boolean))] as string[];
@@ -166,6 +167,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
   grp = "geral";
   add(sInc, "Incoterm", incoterms.length ? `Incoterms encontrados: ${incoterms.join(", ")}.` : "Incoterm não identificado.", sInc === "ok" ? "Nenhuma ação necessária." : "Uniformizar o Incoterm entre os documentos.");
   grp = "due";
+  add(nfQuantity.status, "Quantidade de NF-e anexadas x DU-E", nfQuantity.detail, nfQuantity.action);
   if (!dueDoc) add("warn", "DU-E não enviada", "Sem a DU-E não é possível auditar o vínculo com as NF-e nem o valor declarado na exportação.", "Anexar a DU-E do embarque.");
   add(sLink, "Vínculo DU-E x NF-e (número e série)", nfLink.detail, sLink === "ok" ? "Nenhuma ação necessária." : sLink === "div" ? "Incluir na DU-E as NF-e não vinculadas ou conferir número/série." : "Enviar NF-e e DU-E com número e série legíveis.");
   if (dueDoc) {
@@ -205,6 +207,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
     { l: "Deduções de frete/seguro", cons: `Invoice ${n(dueValue.invoiceDeductions, 2)} · CRT ${n(dueValue.crtDeductions, 2)}`, due: n(dueValue.actualDeductions, 2), s: dueDoc ? dueValue.deductions.status : "warn" },
     { l: "Peso líquido (kg)", cons: n(plNet, 3), due: n(dueDoc?.net_weight_kg, 3), s: dueDoc ? cmp(plNet, dueDoc.net_weight_kg) : "warn" },
     { l: "NF-e vinculadas", cons: `${nf.length} NF-e`, due: `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length}`, s: sLink },
+    { l: "Quantidade de NF-e", cons: `${nfQuantity.attached} anexada(s)`, due: nfQuantity.listed == null ? "Não identificada" : `${nfQuantity.listed} listada(s)`, s: nfQuantity.status },
   ];
   const TH = "px-4 py-2.5";
 
@@ -320,6 +323,7 @@ export function LiveResults({ extractions, errors, onReset }: { extractions: Fil
         </div>
         <div className="space-y-2 border-t px-5 py-4 text-sm break-words">
           <p className="text-xs font-semibold uppercase text-muted-foreground">Memória de cálculo da DU-E</p>
+          <p><span className="font-semibold">Quantidade de NF-e:</span> {nfQuantity.detail}</p>
           <p className="font-mono">{dueValue.deductionEquation}</p>
           <p><span className="font-semibold">VMCV:</span> {dueValue.vmcv.detail}</p>
           <p><span className="font-semibold">VMLE:</span> {dueValue.vmle.detail}</p>

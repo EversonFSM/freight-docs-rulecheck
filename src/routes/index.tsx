@@ -383,6 +383,7 @@ function Index() {
   const [live, setLive] = useState<{ extractions: FileExtraction[]; errors: string[] } | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const busy = useRef(false);
+  const submittedCounts = useRef({ nf: 0, due: 0 });
   const completed = useRef<{ result: FileExtraction; file: File }[]>([]);
   const [pending, setPending] = useState<ExtractionJob[]>([]);
   const [retryMessage, setRetryMessage] = useState("");
@@ -391,6 +392,7 @@ function Index() {
   const count = DOCS.filter((d) => (files[d.key]?.length ?? 0) > 0).length;
 
   const reset = () => {
+    submittedCounts.current = { nf: 0, due: 0 };
     completed.current = [];
     setPending([]); setFiles({}); setLive(null); setRetainedErrors([]); setRetryMessage(""); setResumeAt(0); setPhase("idle");
   };
@@ -402,7 +404,7 @@ function Index() {
     }
     busy.current = true;
     const jobs = resume ? pending : DOCS.flatMap((d) => (files[d.key] ?? []).map((file) => ({ docType: d.key, file })));
-    if (!resume) { completed.current = []; setRetainedErrors([]); }
+    if (!resume) { completed.current = []; setRetainedErrors([]); submittedCounts.current = { nf: files.nf?.length ?? 0, due: files.due?.length ?? 0 }; }
     setRetryMessage(""); setPending([]);
     setPhase("loading");
     if (!jobs.length) {
@@ -476,7 +478,7 @@ function Index() {
             <p className="text-xs text-muted-foreground">Invoice · Packing List · CRT · NF-e · DU-E</p>
           </div>
         )}
-        {phase === "done" && (live ? <LiveResults extractions={live.extractions} errors={live.errors} onReset={reset} /> : <Results onReset={reset} />)}
+        {phase === "done" && (live ? <LiveResults extractions={live.extractions} errors={live.errors} onReset={reset} submittedCounts={submittedCounts.current} /> : <Results onReset={reset} />)}
       </main>
     </div>
   );

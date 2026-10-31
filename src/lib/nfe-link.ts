@@ -46,3 +46,25 @@ export function reconcileNfLink(nfDocs: ExtractedDoc[], dueDocs: ExtractedDoc[])
   const detail = [found.length && `Vinculadas na DU-E: ${found.map(nfLabel).join(", ")}.`, missing.length && `Não constam na DU-E: ${missing.map(nfLabel).join(", ")}.`].filter(Boolean).join(" ");
   return { status, found, missing, detail };
 }
+
+export type NfAttachmentCounts = { nf: number; due: number };
+export type NfQuantityCheck = { status: LinkStatus; attached: number; listed: number | null; difference: number | null; detail: string; action: string };
+
+/** Independent of identity matching: count NF attachments (not CC-e) and distinct DU-E references. */
+export function reconcileNfQuantity(extractions: import("./extraction-schema").FileExtraction[], submitted?: NfAttachmentCounts): NfQuantityCheck {
+  const nfFiles = extractions.filter((e) => e.docType === "nf");
+  const nfDocs = nfFiles.filter((e) => !e.cce);
+  const dues = extractions.filter((e) => e.docType === "due" && !e.cce);
+  const attached = (submitted?.nf ?? nfFiles.length) - nfFiles.filter((e) => e.cce).length;
+  const refs = dues.flatMap((e) => dueRefs(e.data));
+  // The same NF can occur in several DU-E items and in structured fields plus free text.
+  const unique = new Set(refs.filter((r) => r.series != null || !refs.some((other) => other.number === r.number && other.series != null)).map((r) => `${r.number}/${r.series ?? "?"}`));
+  const listed = refs.length ? unique.size : null;
+  const incomplete = nfDocs.length !== attached || dues.length !== (submitted?.due ?? dues.length);
+  const difference = listed == null || incomplete ? null : attached - listed;
+  const status: LinkStatus = incomplete || !dues.length || !attached || listed == null ? "warn" : difference === 0 ? "ok" : "div";
+  const counts = `${attached} NF-e anexada(s) · ${listed == null ? "quantidade de NF-e listadas na DU-E não identificada" : `${listed} NF-e distinta(s) listada(s) na DU-E`}.`;
+  const detail = `${counts} ${incomplete ? "Conferência incompleta: há arquivos não processados; a quantidade ainda não pode ser validada." : !dues.length ? "DU-E não enviada." : !attached ? "Nenhuma NF-e anexada para conferir." : listed == null ? "Confirmar a relação de NF-e na DU-E; ausência de referências legíveis não significa zero notas." : difference === 0 ? "Quantidades iguais; o vínculo por número e série é conferido separadamente." : `Diferença: ${Math.abs(difference ?? 0)} NF-e ${attached > listed ? "a mais nos anexos" : "a mais na DU-E"}.`}`;
+  const action = status === "ok" ? "Nenhuma ação necessária na quantidade; conferir também o vínculo por número e série." : status === "div" ? "Conferir a relação de NF-e na DU-E e os anexos, incluindo notas faltantes ou removendo anexos duplicados antes de retificar." : "Enviar as NF-e e a DU-E com a relação completa e concluir o processamento dos arquivos.";
+  return { status, attached, listed, difference, detail, action };
+}
