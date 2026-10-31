@@ -36,3 +36,11 @@ describe("Equações e FOB x FCA", () => {
     expect(fobFcaNotice(["FCA", "CIP"])).toBeNull();
   });
 });
+
+describe("Campo 16 com Campo 14 divergente", () => {
+  it("sugere o total das Invoices, não o Campo 14 errado", () => {
+    const r = reconcileGoodsValue({ invoiceTotal: 46695.75, invoiceFreight: null, invoiceInsurance: null, invoiceIncoterm: "FCA", campo14: 48890.12, campo16: 48890.12, campo16Incoterm: "FCA", currency: "USD" });
+    expect(r.status).toBe("div");
+    expect(r.expected).toBe(46695.75);
+  });
+});
