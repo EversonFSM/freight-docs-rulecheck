@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reconcileNfLink, reconcileNfQuantity } from "@/lib/nfe-link";
+import { reconcileNfLink, reconcileNfQuantity, reconcileNfDuplicates, deduplicateNfDocs } from "@/lib/nfe-link";
 import type { ExtractedDoc } from "@/lib/extraction-schema";
 import type { FileExtraction } from "@/lib/extraction-schema";
 
@@ -70,5 +70,47 @@ describe("quantidade independente de NF-e x DU-E", () => {
   });
   it("DU-E pendente ou falha não aprova uma lista parcial", () => {
     expect(reconcileNfQuantity([nfFile("123"), dueFile(["123"])], { nf: 1, due: 2 }).status).toBe("warn");
+  });
+});
+
+describe("NF-e duplicadas por número e série", () => {
+  it("normaliza número/série e identifica a nota repetida nos arquivos", () => {
+    const copy = { ...nfFile("000.123"), fileName: "copia.pdf", data: d({ doc_number: "000.123", nfe_series: "001" }) };
+    const r = reconcileNfDuplicates([nfFile("123"), copy]);
+    expect(r.status).toBe("warn");
+    expect(r.excluded).toBe(1);
+    expect(r.duplicates[0]).toMatchObject({ ref: { number: "123", series: "1" }, files: ["123.xml", "copia.pdf"] });
+  });
+  it("não soma o valor da NF-e repetida", () => {
+    const docs = [d({ doc_number: "123", nfe_series: "1", total_value_brl: 1000, total_value: 1000 }), d({ doc_number: "123", nfe_series: "1", total_value_brl: 1000, total_value: 1000 }), d({ doc_number: "456", nfe_series: "1", total_value_brl: 500, total_value: 500 })];
+    const r = deduplicateNfDocs(docs);
+    expect(r.unique.reduce((s, doc) => s + (doc.total_value_brl ?? 0), 0)).toBe(1500);
+    expect(r.unique.reduce((s, doc) => s + (doc.total_value ?? 0), 0)).toBe(1500);
+  });
+  it("quantidade e vínculo ignoram duplicatas", () => {
+    const files = [nfFile("123"), nfFile("123"), dueFile(["123"])];
+    expect(reconcileNfQuantity(files, { nf: 2, due: 1 })).toMatchObject({ status: "ok", attached: 1, listed: 1, difference: 0 });
+    expect(reconcileNfLink(files.slice(0, 2).map((e) => e.data), [files[2]?.data ?? d({})]).found).toHaveLength(1);
+  });
+  it("séries distintas não são duplicatas", () => {
+    const r = deduplicateNfDocs([d({ doc_number: "123", nfe_series: "1" }), d({ doc_number: "123", nfe_series: "2" })]);
+    expect(r.excluded).toBe(0);
+    expect(r.unique).toHaveLength(2);
+  });
+  it("sem número ou série não presume duplicidade", () => {
+    const r = deduplicateNfDocs([d({ doc_number: "123" }), d({ doc_number: "123" }), d({ nfe_series: "1" }), d({ nfe_series: "1" })]);
+    expect(r.excluded).toBe(0);
+    expect(r.unique).toHaveLength(4);
+  });
+  it("CC-e não cria alerta de NF-e repetida", () => {
+    const cce = { ...nfFile("123"), cce: { correction: "Correção" } as NonNullable<FileExtraction["cce"]> };
+    expect(reconcileNfDuplicates([nfFile("123"), cce]).excluded).toBe(0);
+  });
+  it("três cópias excluem duas e mantêm a primeira ocorrência", () => {
+    const docs = [d({ doc_number: "123", nfe_series: "0", total_value: 100 }), d({ doc_number: "123", nfe_series: "000", total_value: 200 }), d({ doc_number: "123", nfe_series: "0", total_value: 300 })];
+    expect(deduplicateNfDocs(docs)).toMatchObject({ excluded: 2, unique: [docs[0]] });
+  });
+  it("duplicidade não esconde arquivo ainda pendente", () => {
+    expect(reconcileNfQuantity([nfFile("123"), nfFile("123"), dueFile(["123"])], { nf: 3, due: 1 })).toMatchObject({ status: "warn", attached: 2, difference: null });
   });
 });
