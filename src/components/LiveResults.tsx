@@ -11,7 +11,7 @@ import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-sche
 import { Button } from "@/components/ui/button";
 import { ReportHeader } from "@/components/ReportHeader";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
-import { reconcileNfLink, reconcileNfQuantity, nfLabel, type NfAttachmentCounts } from "@/lib/nfe-link";
+import { reconcileNfLink, reconcileNfQuantity, reconcileNfDuplicates, nfLabel, type NfAttachmentCounts } from "@/lib/nfe-link";
 import { reconcilePackaging } from "@/lib/packaging";
 import { reconcileFreight, freightSuggestion, COUNTRY_NAME, LEG_LABEL, TO_CONFIRM_LABEL } from "@/lib/borders";
 import { buildRectificationDraft } from "@/lib/rectification-draft";
@@ -40,7 +40,8 @@ type CrtField = { campo: number; label?: string; nome: string; atual: string; su
 
 export function LiveResults({ extractions, errors, onReset, submittedCounts }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts }) {
   const rules = useIncotermRules();
-  const by = (k: DocKey) => extractions.filter((e) => e.docType === k && !e.cce).map((e) => e.data);
+  const nfDuplicates = reconcileNfDuplicates(extractions);
+  const by = (k: DocKey) => k === "nf" ? nfDuplicates.unique : extractions.filter((e) => e.docType === k && !e.cce).map((e) => e.data);
   const cces = extractions.filter((e) => e.cce).map((e) => ({ file: e.fileName, ev: e.cce! }));
   const inv = by("invoice"), pl = by("packing"), crtDocs = by("crt"), nf = by("nf"), due = by("due");
   const crt = crtDocs[0] ?? null;
@@ -149,6 +150,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
   const findings: Finding[] = [];
   let grp: Finding["g"] = "geral";
   const add = (s: St, t: string, d: string, a: string) => findings.push({ s, t, d, a, g: grp });
+  if (nfDuplicates.excluded) add("warn", "NF-e duplicadas nos anexos", nfDuplicates.detail, nfDuplicates.action);
   add(hazards.status, "Produtos perigosos — Número da ONU e Classe de Risco", hazards.detail, hazards.action);
   if (!crt) add("warn", "CRT não enviado", "Sem o CRT não é possível auditar pesos, valores e rota do transporte.", "Anexar o CRT do embarque.");
   grp = "crt";
@@ -222,6 +224,17 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
       {errors.length > 0 && (
         <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
           {errors.map((e) => <div key={e}>{e}</div>)}
+        </div>
+      )}
+
+      {nfDuplicates.excluded > 0 && (
+        <div role="alert" className="mb-4 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/15 p-4 text-sm text-warning-foreground">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="min-w-0 break-words">
+            <p className="flex flex-wrap items-center gap-2 font-semibold">NF-e duplicadas nos anexos <Badge s="warn" /></p>
+            <p className="mt-1">{nfDuplicates.detail}</p>
+            <p className="mt-1">{nfDuplicates.action}</p>
+          </div>
         </div>
       )}
 
