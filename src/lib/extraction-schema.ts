@@ -52,6 +52,16 @@ export type ExtractedDoc = {
   goods_value_declared?: number | null;
   goods_value_currency?: string | null;
   goods_value_incoterm?: string | null;
+  consignee?: string | null;
+  notify_party?: string | null;
+  issue_place?: string | null;
+  pickup_place_date?: string | null;
+  delivery_place_deadline?: string | null;
+  successive_carriers?: string | null;
+  cod_value?: number | null;
+  sender_signature?: string | null;
+  carrier_signature?: string | null;
+  consignee_signature?: string | null;
   items: ExtractedItem[];
 };
 
