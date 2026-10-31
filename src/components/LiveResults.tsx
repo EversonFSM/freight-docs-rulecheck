@@ -107,12 +107,13 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
   const sRefs: St = !crt ? "warn" : missingRefs.length ? "warn" : "ok";
 
   // Itens por NCM
-  const itemMap = new Map<string, { ncm: string; desc: string; qty: Partial<Record<DocKey, number | null>> }>();
+  const itemMap = new Map<string, { ncm: string; desc: string; descs: Partial<Record<DocKey, string>>; qty: Partial<Record<DocKey, number | null>> }>();
   for (const k of KEYS) for (const d of by(k)) for (const it of d.items) {
     const key = ncmKey(it.ncm);
     if (!key) continue;
-    const row = itemMap.get(key) ?? { ncm: it.ncm ?? key, desc: it.description ?? "", qty: {} };
+    const row = itemMap.get(key) ?? { ncm: it.ncm ?? key, desc: it.description ?? "", descs: {}, qty: {} };
     if (!row.desc && it.description) row.desc = it.description;
+    if (it.description && !row.descs[k]) row.descs[k] = it.description;
     row.qty[k] = (row.qty[k] ?? 0) + (it.quantity ?? 0) || (row.qty[k] ?? null);
     itemMap.set(key, row);
   }
@@ -121,8 +122,10 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
     const missing = present.filter((k) => !(k in r.qty));
     const qs = Object.values(r.qty).filter((q): q is number => typeof q === "number" && q > 0);
     const qtyDiv = r.qty.invoice != null && r.qty.packing != null && !close(r.qty.invoice, r.qty.packing, 0);
-    const s: St = qtyDiv ? "div" : missing.length ? "warn" : "ok";
-    return { ...r, s, qs };
+    const descCheck = "crt" in r.qty && (r.descs.invoice || r.descs.nf) ? checkItemDescription({ crt: r.descs.crt, invoice: r.descs.invoice, nf: r.descs.nf }) : null;
+    const descDiv = descCheck?.status === "div";
+    const s: St = qtyDiv || descDiv ? "div" : missing.length ? "warn" : "ok";
+    return { ...r, desc: r.descs.invoice ?? r.descs.nf ?? r.desc, s, qs, descCheck, descDiv };
   });
 
   // Guia de retificação
