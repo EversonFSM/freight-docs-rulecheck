@@ -9,6 +9,7 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 - Document extraction runs in the /api/extract server route: files are processed in memory per request and never stored, to keep commercial data private.
+- Invoice/Packing List spreadsheets (.xlsx/.xls/.csv) are converted in memory to tab-separated text by src/lib/spreadsheet.ts and sent to the same extraction schema; other document types reject spreadsheets.
 - Document extraction uses only the Lovable AI Gateway (streamed chat completions with a strict json_schema, LOVABLE_API_KEY server-only); there is no direct provider path or provider key. Preserve the existing extraction contract.
 - Both demo and live results use ReportHeader and the audit-report print classes; keep PDF export in the native browser print flow so commercial results never need uploading to a PDF service.
 - Extraction retries belong only to the sequential browser queue: retry explicit transient 429/5xx responses with bounded backoff, honor Retry-After, pause the batch on credit/access blocks, and resume only pending files after user action; never automatically replay ambiguous connection/stream failures or store files outside tab memory.

@@ -29,8 +29,8 @@ export const Route = createFileRoute("/")({
 
 type DocKey = "invoice" | "packing" | "crt" | "nf" | "due";
 const DOCS: { key: DocKey; n: number; title: string; sub: string; accept: string; formats: string }[] = [
-  { key: "invoice", n: 1, title: "Commercial Invoice", sub: "Fatura comercial", accept: ".pdf", formats: "PDF" },
-  { key: "packing", n: 2, title: "Packing List", sub: "Romaneio de carga", accept: ".pdf", formats: "PDF" },
+  { key: "invoice", n: 1, title: "Commercial Invoice", sub: "Fatura comercial", accept: ".pdf,.xlsx,.xls,.csv", formats: "PDF, Excel ou CSV" },
+  { key: "packing", n: 2, title: "Packing List", sub: "Romaneio de carga", accept: ".pdf,.xlsx,.xls,.csv", formats: "PDF, Excel ou CSV" },
   { key: "crt", n: 3, title: "CRT", sub: "Opcional · Conhecimento Rodoviário", accept: ".pdf", formats: "PDF" },
   { key: "nf", n: 4, title: "Nota Fiscal", sub: "NF-e de exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },
   { key: "due", n: 5, title: "DU-E", sub: "Opcional · Declaração Única de Exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },

@@ -1,3 +1,4 @@
+import { isSpreadsheetName, spreadsheetToText } from "@/lib/spreadsheet";
 import { createFileRoute } from "@tanstack/react-router";
 import { createLovableAiGatewayRunIdFetch, getLovableAiGatewayRunId, getLovableAiGatewayResponseHeaders } from "@/lib/server/run-id";
 
@@ -88,13 +89,19 @@ export const Route = createFileRoute("/api/extract")({
 
         const isXml = /\.xml$/i.test(file.name) || file.type.includes("xml");
         const isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
-        if (!isXml && !isPdf) return json({ error: "Formato não suportado (use PDF ou XML)." }, 400);
+        const isSheet = isSpreadsheetName(file.name);
+        if (isSheet && docType !== "invoice" && docType !== "packing") return json({ error: "Planilhas são aceitas apenas para Commercial Invoice e Packing List." }, 400);
+        if (!isXml && !isPdf && !isSheet) return json({ error: "Formato não suportado (use PDF, XML, Excel ou CSV)." }, 400);
 
         // Conteúdo existe apenas nesta requisição, em memória; nada é gravado.
         let bytes: Uint8Array | null = new Uint8Array(await file.arrayBuffer());
 
         const content: unknown[] = [];
-        if (isXml) {
+        if (isSheet) {
+          let text: string;
+          try { text = spreadsheetToText(bytes, file.name); } catch { return json({ error: "Não foi possível ler a planilha." }, 400); }
+          content.push({ type: "text", text: `Conteúdo tabular da planilha (abas separadas por "### Aba", colunas por TAB):\n${text}` });
+        } else if (isXml) {
           content.push({ type: "text", text: `Conteúdo XML do documento:\n${new TextDecoder().decode(bytes).slice(0, 300_000)}` });
         } else {
           content.push({ type: "file", file: { filename: file.name, file_data: `data:application/pdf;base64,${toBase64(bytes)}` } });
