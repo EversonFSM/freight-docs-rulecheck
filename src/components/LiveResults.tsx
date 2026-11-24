@@ -4,7 +4,7 @@ import { missingInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
 import {
   AlertTriangle, CheckCircle2, Scale, DollarSign, Link2, MapPin, Building2, Truck, PackageCheck,
-  Layers, FileEdit, ShieldCheck, RotateCcw, ClipboardCopy, Check, Globe2,
+  Layers, FileEdit, ShieldCheck, RotateCcw, ClipboardCopy, Check, Globe2, ChevronDown,
 } from "lucide-react";
 import { reconcileGoodsValue, reconcileDueValues, campo14Equation, campo16Equation, fobFcaNotice } from "@/lib/goods-value";
 import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
@@ -17,6 +17,7 @@ import { checkItemDescription } from "@/lib/item-descriptions";
 import { reconcilePackaging } from "@/lib/packaging";
 import { reconcileFreight, freightSuggestion, COUNTRY_NAME, LEG_LABEL, TO_CONFIRM_LABEL } from "@/lib/borders";
 import { buildRectificationDraft } from "@/lib/rectification-draft";
+import { buildCrtDraft, crtDraftText, type CrtDraftField } from "@/lib/crt-draft";
 
 type St = "ok" | "div" | "warn";
 const Badge = ({ s, children }: { s: St; children?: ReactNode }) => {
@@ -38,6 +39,7 @@ const ncmKey = (s: string | null) => (s ?? "").replace(/\D/g, "").slice(0, 8);
 const worst = (a: St[]): St => (a.includes("div") ? "div" : a.includes("warn") ? "warn" : "ok");
 
 type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral"; lbl?: string | undefined };
+type MatrixRow = { l: string; c: Record<DocKey, string>; s: St };
 type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St; lbl?: string | undefined };
 
 export function LiveResults({ extractions, errors, onReset, submittedCounts }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts }) {
@@ -158,7 +160,6 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
   const add = (s: St, t: string, d: string, a: string) => findings.push({ s, t, d, a, g: grp });
   if (nfDuplicates.excluded) add("warn", "NF-e duplicadas nos anexos", nfDuplicates.detail, nfDuplicates.action);
   add(hazards.status, "Produtos perigosos — Número da ONU e Classe de Risco", hazards.detail, hazards.action);
-  if (!crt) add("warn", "CRT não enviado", "Sem o CRT não é possível auditar pesos, valores e rota do transporte.", "Anexar o CRT do embarque.");
   grp = "crt";
   if (crt) {
     add(worst([sGross, sNet]), "Pesos bruto e líquido", `CRT: P.B. ${n(crt.gross_weight_kg, 3)} / P.L. ${n(crt.net_weight_kg, 3)} kg · Romaneios: ${n(plGross, 3)} / ${n(plNet, 3)} kg.`, worst([sGross, sNet]) === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 12 ou o romaneio divergente.");
@@ -175,9 +176,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
   grp = "geral";
   add(sInc, "Incoterm", incoterms.length ? `Incoterms encontrados: ${incoterms.join(", ")}.` : "Incoterm não identificado.", sInc === "ok" ? "Nenhuma ação necessária." : "Uniformizar o Incoterm entre os documentos.");
   grp = "due";
-  add(nfQuantity.status, "Quantidade de NF-e anexadas x DU-E", nfQuantity.detail, nfQuantity.action);
-  if (!dueDoc) add("warn", "DU-E não enviada", "Sem a DU-E não é possível auditar o vínculo com as NF-e nem o valor declarado na exportação.", "Anexar a DU-E do embarque.");
-  add(sLink, "Vínculo DU-E x NF-e (número e série)", nfLink.detail, sLink === "ok" ? "Nenhuma ação necessária." : sLink === "div" ? "Incluir na DU-E as NF-e não vinculadas ou conferir número/série." : "Enviar NF-e e DU-E com número e série legíveis.");
+  if (dueDoc) add(nfQuantity.status, "Quantidade de NF-e anexadas x DU-E", nfQuantity.detail, nfQuantity.action);
+  if (dueDoc) add(sLink, "Vínculo DU-E x NF-e (número e série)", nfLink.detail, sLink === "ok" ? "Nenhuma ação necessária." : sLink === "div" ? "Incluir na DU-E as NF-e não vinculadas ou conferir número/série." : "Enviar NF-e e DU-E com número e série legíveis.");
   if (dueDoc) {
     add(sValDue, "VMCV da DU-E x Invoice e Campo 14", dueValue.vmcv.detail, dueValue.vmcv.action);
     add(dueValue.vmle.status, "VMLE da DU-E x líquido da Invoice e Campo 16", dueValue.vmle.detail, dueValue.vmle.action);
@@ -217,6 +217,33 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
     { l: "NF-e vinculadas", cons: `${nf.length} NF-e`, due: `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length}`, s: sLink },
     { l: "Quantidade de NF-e", cons: `${nfQuantity.attached} anexada(s)`, due: nfQuantity.listed == null ? "Não identificada" : `${nfQuantity.listed} listada(s)`, s: nfQuantity.status },
   ];
+  // Matriz unificada: compara cada grandeza entre os documentos que a informam.
+  const agree = (vals: (number | null | undefined)[]): St => {
+    const v = vals.filter((x): x is number => typeof x === "number");
+    if (!v.length) return "warn";
+    return v.every((x) => close(x, v[0]!)) ? "ok" : "div";
+  };
+  const txtAgree = (vals: (string | null | undefined)[]): St => {
+    const u = new Set(vals.map((x) => norm(x).slice(0, 6)).filter(Boolean));
+    return u.size === 0 ? "warn" : u.size === 1 ? "ok" : "div";
+  };
+  const list = (vals: (string | null | undefined)[]) => [...new Set(vals.filter(Boolean))].join(" / ") || "—";
+  const nfGross = sum(nf, "gross_weight_kg"), nfNet = sum(nf, "net_weight_kg"), nfVol = sum(nf, "volumes");
+  const dash = (has: boolean, v: string) => (has ? v : "—");
+  const matrix: MatrixRow[] = [
+    { l: `Valor total (${currency})`, c: { invoice: n(invVal, 2), packing: "—", nf: nfBrl != null ? `R$ ${n(nfBrl, 2)}` : "—", crt: dash(!!crt, n(crt?.total_value, 2)), due: dash(!!dueDoc, `VMCV ${n(dueDoc?.vmcv, 2)}`) }, s: worst([invVal == null ? "warn" : "ok", crt ? sValCrt : "ok", dueDoc ? sValDue : "ok"]) },
+    { l: "Moeda", c: { invoice: list(inv.map((d) => d.currency)), packing: "—", nf: nf.length ? "BRL" : "—", crt: dash(!!crt, crt?.currency ?? "—"), due: dash(!!dueDoc, dueDoc?.currency ?? "—") }, s: txtAgree([...inv, ...crtDocs, ...due].map((d) => d.currency)) },
+    { l: "Incoterm", c: { invoice: list(inv.map((d) => d.incoterm)), packing: "—", nf: "—", crt: dash(!!crt, crt?.incoterm ?? "—"), due: dash(!!dueDoc, dueDoc?.incoterm ?? "—") }, s: sInc },
+    { l: "Peso bruto (kg)", c: { invoice: n(sum(inv, "gross_weight_kg"), 3), packing: n(plGross, 3), nf: n(nfGross, 3), crt: dash(!!crt, n(crt?.gross_weight_kg, 3)), due: "—" }, s: agree([plGross, nfGross, crt?.gross_weight_kg]) },
+    { l: "Peso líquido (kg)", c: { invoice: n(sum(inv, "net_weight_kg"), 3), packing: n(plNet, 3), nf: n(nfNet, 3), crt: dash(!!crt, n(crt?.net_weight_kg, 3)), due: dash(!!dueDoc, n(dueDoc?.net_weight_kg, 3)) }, s: agree([plNet, nfNet, crt?.net_weight_kg, dueDoc?.net_weight_kg]) },
+    { l: "Volumes", c: { invoice: n(sum(inv, "volumes")), packing: n(plVol), nf: n(nfVol), crt: dash(!!crt, n(crt?.volumes)), due: "—" }, s: worst([agree([plVol, nfVol, crt?.volumes]), crt ? sPack : "ok"]) },
+    { l: "Transportadora", c: { invoice: "—", packing: plCarriers.join(", ") || "—", nf: list(nf.map((d) => d.carrier)), crt: dash(!!crt, crt?.carrier ?? "—"), due: "—" }, s: txtAgree([...plCarriers, ...nf.map((d) => d.carrier), crt?.carrier]) },
+    { l: "Faturas x Romaneios", c: { invoice: `${inv.length} · ${list(inv.map((d) => d.doc_number))}`, packing: `${pl.length} · ${list(pl.map((d) => d.doc_number))}`, nf: "—", crt: dash(!!crt, missingRefs.length ? `Falta ${missingRefs.join(", ")}` : "Campo 17 ok"), due: "—" }, s: worst([inv.length && pl.length ? "ok" : "warn", crt ? sRefs : "ok"]) },
+    { l: "NF-e (número/série)", c: { invoice: "—", packing: "—", nf: `${nf.length} · ${nf.map((d) => d.doc_number).filter(Boolean).join(", ") || "—"}`, crt: "—", due: dash(!!dueDoc, nfQuantity.listed == null ? "—" : `${nfQuantity.listed} listada(s)`) }, s: dueDoc ? worst([sLink, nfQuantity.status]) : nf.length ? "ok" : "warn" },
+  ];
+  const exceptions = findings.filter((f) => f.s !== "ok").sort((x, y) => (x.s === y.s ? 0 : x.s === "div" ? -1 : 1));
+  const conformes = findings.filter((f) => f.s === "ok");
+  const crtDraft = buildCrtDraft({ invoices: inv, packings: pl, nfs: nf });
   const TH = "px-4 py-2.5";
 
   return (
@@ -256,6 +283,48 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
       </div>
 
 
+      <MatrixPanel rows={matrix} />
+
+      <div className="mt-6 rounded-lg border bg-card">
+        <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3"><ShieldCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Diagnóstico por exceção</h3><span className="ml-auto"><Badge s={overall}>{overall === "ok" ? "Risco Baixo" : overall === "div" ? "Risco Alto" : "Risco Moderado"}</Badge></span></div>
+        {exceptions.length === 0 && <p className="px-5 py-4 text-sm text-success">Nenhuma divergência ou atenção encontrada.</p>}
+        <div className="divide-y">
+          {exceptions.map((r) => (
+            <details key={r.t} className="group px-5 py-3">
+              <summary className="flex cursor-pointer list-none items-center gap-3"><Badge s={r.s}>{r.lbl}</Badge><span className="font-semibold">{r.t}</span><ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition group-open:rotate-180" /></summary>
+              <p className="mt-2 text-sm text-muted-foreground">{r.d}</p><p className="mt-1 text-sm"><span className="font-semibold text-primary">Ação:</span> {r.a}</p>
+            </details>
+          ))}
+        </div>
+        {conformes.length > 0 && <details className="border-t px-5 py-3 text-sm"><summary className="cursor-pointer text-muted-foreground">{conformes.length} conferência(s) conforme(s)</summary><ul className="mt-2 list-disc pl-5 text-muted-foreground">{conformes.map((f) => <li key={f.t}>{f.t}</li>)}</ul></details>}
+        {fobFca && <p className="border-t px-5 py-3 text-xs"><span className="font-semibold text-primary">Informativo — FOB x FCA:</span> {fobFca}</p>}
+      </div>
+
+      <CrtDraftPanel fields={crtDraft} title={title} hasCrt={!!crt} />
+
+      {(crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
+
+      {cces.length > 0 && (
+        <div className="mt-6 overflow-hidden rounded-lg border bg-card">
+          <div className="flex items-center gap-2 border-b px-5 py-3"><FileEdit className="h-4 w-4 text-primary" /><h3 className="font-bold">Cartas de Correção (CC-e)</h3><span className="ml-auto font-mono text-xs text-muted-foreground">{cces.length} evento(s) 110110</span></div>
+          <div className="divide-y">
+            {cces.map(({ file, ev }) => (
+              <div key={file + ev.sequence} className="space-y-1 px-5 py-4 text-sm break-words">
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  {ev.nfNumber ? `NF ${ev.nfNumber} (Série ${ev.nfSeries})` : "NF-e não identificada"} · Correção nº {ev.sequence ?? "—"}
+                  <Badge s={cceRegistered(ev) ? "ok" : "warn"}>{cceRegistered(ev) ? "Registrada na SEFAZ" : "Registro a confirmar"}</Badge>
+                </p>
+                <p className="text-xs text-muted-foreground">{file}{ev.issuedAt ? ` · ${ev.issuedAt}` : ""}{ev.protocol ? ` · Protocolo ${ev.protocol}` : ""}</p>
+                <p className="rounded-md border bg-muted/40 p-3"><span className="font-semibold">Texto da correção:</span> {ev.correction}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <details className="mt-6 rounded-lg border bg-card">
+        <summary className="flex cursor-pointer items-center gap-2 px-5 py-3 font-bold"><Layers className="h-4 w-4 text-primary" />Detalhes e memórias de cálculo<span className="ml-auto text-xs font-normal text-muted-foreground">transporte, 24 campos, itens, perigosos, consolidação, CRT e DU-E</span></summary>
+        <div className="border-t p-4">
       <div className="mt-6 rounded-lg border bg-card">
         <div className="flex items-center gap-2 border-b px-5 py-3"><Truck className="h-4 w-4 text-primary" /><h3 className="font-bold">Dados do Transporte</h3><span className="ml-2 font-mono text-xs text-muted-foreground">extraído do CRT {crt?.doc_number ?? "—"}</span></div>
         <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
@@ -365,43 +434,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
         </div>
       </div>
 
-      {cces.length > 0 && (
-        <div className="mt-6 overflow-hidden rounded-lg border bg-card">
-          <div className="flex items-center gap-2 border-b px-5 py-3"><FileEdit className="h-4 w-4 text-primary" /><h3 className="font-bold">Cartas de Correção (CC-e)</h3><span className="ml-auto font-mono text-xs text-muted-foreground">{cces.length} evento(s) 110110</span></div>
-          <div className="divide-y">
-            {cces.map(({ file, ev }) => (
-              <div key={file + ev.sequence} className="space-y-1 px-5 py-4 text-sm break-words">
-                <p className="flex flex-wrap items-center gap-2 font-semibold">
-                  {ev.nfNumber ? `NF ${ev.nfNumber} (Série ${ev.nfSeries})` : "NF-e não identificada"} · Correção nº {ev.sequence ?? "—"}
-                  <Badge s={cceRegistered(ev) ? "ok" : "warn"}>{cceRegistered(ev) ? "Registrada na SEFAZ" : "Registro a confirmar"}</Badge>
-                </p>
-                <p className="text-xs text-muted-foreground">{file}{ev.issuedAt ? ` · ${ev.issuedAt}` : ""}{ev.protocol ? ` · Protocolo ${ev.protocol}` : ""}</p>
-                <p className="rounded-md border bg-muted/40 p-3"><span className="font-semibold">Texto da correção:</span> {ev.correction}</p>
-              </div>
-            ))}
-          </div>
         </div>
-      )}
-
-      {(crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
-
-      <div className="mt-6 rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-5 py-3"><ShieldCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Relatório Final de Riscos Aduaneiros</h3><span className="ml-auto"><Badge s={overall}>{overall === "ok" ? "Risco Baixo" : overall === "div" ? "Risco Alto" : "Risco Moderado"}</Badge></span></div>
-        <div className="divide-y">
-          {(["crt", "due", "geral"] as const).map((g) => findings.some((f) => f.g === g) && (
-            <div key={g}>
-              <p className="bg-muted/50 px-5 py-2 text-xs font-semibold uppercase text-muted-foreground">{g === "crt" ? "Auditoria do CRT" : g === "due" ? "Auditoria da DU-E" : "Geral"}</p>
-              {findings.filter((f) => f.g === g).map((r) => (
-                <div key={r.t} className="grid gap-2 border-t px-5 py-4 md:grid-cols-[110px_1fr]">
-                  <div><Badge s={r.s}>{r.lbl}</Badge></div>
-                  <div><div className="font-semibold">{r.t}</div><p className="mt-1 text-sm text-muted-foreground">{r.d}</p><p className="mt-1 text-sm"><span className="font-semibold text-primary">Ação recomendada:</span> {r.a}</p></div>
-                </div>
-              ))}
-              {g === "crt" && fobFca && <p className="border-t px-5 py-3 text-sm"><span className="font-semibold text-primary">Informativo — FOB x FCA:</span> {fobFca}</p>}
-            </div>
-          ))}
-        </div>
-      </div>
+      </details>
     </section>
   );
 }
@@ -428,7 +462,7 @@ function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumb
         </span>
       </div>
       <div className="divide-y">
-        {([["crt", fields], ["due", dueFields]] as const).map(([doc, list]) => list.length > 0 && (
+        {([["crt", fields.filter((f) => f.status !== "ok")], ["due", dueFields.filter((f) => f.status !== "ok")]] as const).map(([doc, list]) => list.length > 0 && (
           <div key={doc}>
             <p className="bg-muted/50 px-5 py-2 text-xs font-semibold uppercase text-muted-foreground">{doc === "crt" ? `CRT nº ${crtNumber}` : `DU-E nº ${dueNumber}`}</p>
             <div className="divide-y">
@@ -447,5 +481,53 @@ function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumb
         ))}
       </div>
     </div>
+  );
+}
+
+function MatrixPanel({ rows }: { rows: MatrixRow[] }) {
+  const [onlyExc, setOnlyExc] = useState(true);
+  const shown = onlyExc ? rows.filter((r) => r.s !== "ok") : rows;
+  const hidden = rows.length - shown.length;
+  return (
+    <div className="mt-6 overflow-hidden rounded-lg border bg-card">
+      <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3"><Layers className="h-4 w-4 text-primary" /><h3 className="font-bold">Matriz Unificada de Cruzamento</h3>
+        <Button variant="outline" size="sm" className="ml-auto h-7 text-xs" onClick={() => setOnlyExc((v) => !v)}>{onlyExc ? `Mostrar todas (${hidden} conforme${hidden === 1 ? "" : "s"} oculta${hidden === 1 ? "" : "s"})` : "Somente exceções"}</Button>
+      </div>
+      {shown.length === 0 ? <p className="px-5 py-4 text-sm text-success">Todas as {rows.length} grandezas conferem entre os documentos.</p> : (
+        <div className="overflow-x-auto"><table className="w-full text-sm">
+          <thead className="bg-navy text-left text-xs text-navy-foreground"><tr><th className="px-4 py-2.5">Grandeza</th>{KEYS.map((k) => <th key={k} className="px-4 py-2.5 text-right">{LABEL[k]}</th>)}<th className="px-4 py-2.5">Status</th></tr></thead>
+          <tbody>{shown.map((r) => <tr key={r.l} className={`border-t ${r.s === "div" ? "bg-destructive/5" : r.s === "warn" ? "bg-warning/10" : ""}`}><td className="px-4 py-3 font-medium">{r.l}</td>{KEYS.map((k) => <td key={k} className="px-4 py-3 text-right font-mono text-xs">{r.c[k]}</td>)}<td className="px-4 py-3"><Badge s={r.s} /></td></tr>)}</tbody>
+        </table></div>
+      )}
+    </div>
+  );
+}
+
+function CrtDraftPanel({ fields, title, hasCrt }: { fields: CrtDraftField[]; title: string; hasCrt: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const text = crtDraftText(fields, title);
+  const todo = fields.filter((f) => f.status !== "ok").length;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); } catch {
+      const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    setCopied(true); setTimeout(() => setCopied(false), 2500);
+  };
+  return (
+    <details open={!hasCrt} className="mt-6 rounded-lg border bg-card">
+      <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-5 py-3"><FileEdit className="h-4 w-4 text-primary" /><span className="font-bold">Draft do CRT</span><span className="text-xs text-muted-foreground">preenchido com Invoice, Packing List e NF-e</span><span className="ml-auto"><Badge s={todo ? "warn" : "ok"}>{todo} campo(s) a completar</Badge></span></summary>
+      <div className="flex justify-end border-t px-5 py-2">
+        <Button onClick={copy} size="sm" className="h-8 gap-1.5 text-xs">{copied ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}{copied ? "Copiado!" : "Copiar texto de emissão"}</Button>
+      </div>
+      <div className="grid gap-px bg-border sm:grid-cols-2">
+        {fields.map((f) => (
+          <div key={f.campo} className="bg-card p-4">
+            <div className="flex items-start justify-between gap-2"><span className="text-xs font-semibold text-muted-foreground">Campo {f.campo} · {f.nome}</span>{f.status !== "ok" && <Badge s="warn">A completar</Badge>}</div>
+            <div className="mt-1 whitespace-pre-line break-words text-sm font-medium">{f.valor}</div>
+            <div className="mt-1 text-[11px] text-muted-foreground">Fonte: {f.fonte}</div>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

@@ -31,9 +31,9 @@ type DocKey = "invoice" | "packing" | "crt" | "nf" | "due";
 const DOCS: { key: DocKey; n: number; title: string; sub: string; accept: string; formats: string }[] = [
   { key: "invoice", n: 1, title: "Commercial Invoice", sub: "Fatura comercial", accept: ".pdf", formats: "PDF" },
   { key: "packing", n: 2, title: "Packing List", sub: "Romaneio de carga", accept: ".pdf", formats: "PDF" },
-  { key: "crt", n: 3, title: "CRT", sub: "Conhecimento Rodoviário", accept: ".pdf", formats: "PDF" },
+  { key: "crt", n: 3, title: "CRT", sub: "Opcional · Conhecimento Rodoviário", accept: ".pdf", formats: "PDF" },
   { key: "nf", n: 4, title: "Nota Fiscal", sub: "NF-e de exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },
-  { key: "due", n: 5, title: "DU-E", sub: "Declaração Única de Exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },
+  { key: "due", n: 5, title: "DU-E", sub: "Opcional · Declaração Única de Exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },
 ];
 
 const fmtSize = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(2)} MB`);
@@ -439,7 +439,7 @@ function Index() {
       <main className="mx-auto max-w-7xl px-6 py-10">
         <div className="max-w-2xl">
           <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">Auditoria e cruzamento de documentos de exportação rodoviária</h1>
-          <p className="mt-2 text-muted-foreground">Envie os cinco documentos do embarque. O ComexAI confere NCM, quantidades, pesos, valores e vínculos entre eles.</p>
+          <p className="mt-2 text-muted-foreground">Comece com a Commercial Invoice, o Packing List e a NF-e do cliente. O ComexAI cruza os dados e monta o Draft do CRT; CRT e DU-E são opcionais, para conferência quando já existirem.</p>
         </div>
 
         <div className="mt-6 flex items-start gap-3 rounded-lg border border-primary/30 bg-accent p-4 text-sm text-accent-foreground">
