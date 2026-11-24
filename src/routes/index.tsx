@@ -1,7 +1,8 @@
+import logo from "@/assets/comexai_logo.png.asset.json";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState, type DragEvent } from "react";
 import {
-  FileText, UploadCloud, CheckCircle2, AlertTriangle, ShieldCheck, Truck, Loader2,
+  UploadCloud, CheckCircle2, AlertTriangle, ShieldCheck, Truck, Loader2,
   X, Scale, DollarSign, Link2, Globe2, PackageCheck, MapPin, Building2, RotateCcw,
   ClipboardCopy, Check, FileEdit, Layers,
 } from "lucide-react";
@@ -429,7 +430,7 @@ function Index() {
     <div className="min-h-screen">
       <header className="bg-navy text-navy-foreground">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-6 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary"><FileText className="h-5 w-5" /></div>
+          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-card p-1 shadow-sm"><img src={logo.url} alt="ComexAI" className="h-full w-auto object-contain" /></div>
           <span className="font-display text-lg font-extrabold">Comex<span className="text-brand-tint">AI</span></span>
           <span className="ml-3 hidden rounded border border-navy-foreground/20 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider opacity-80 sm:inline">Modal Rodoviário</span>
           <ThemeToggle className="ml-auto" />
@@ -442,9 +443,9 @@ function Index() {
           <p className="mt-2 text-muted-foreground">Comece com a Commercial Invoice, o Packing List e a NF-e do cliente. O ComexAI cruza os dados e monta o Draft do CRT; CRT e DU-E são opcionais, para conferência quando já existirem.</p>
         </div>
 
-        <div className="mt-6 flex items-start gap-3 rounded-lg border border-primary/30 bg-accent p-4 text-sm text-accent-foreground">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
-          <p><b>Privacidade:</b> o servidor processa os arquivos apenas em memória, sem gravá-los. Os originais ficam somente nesta aba, para retomada, e são descartados ao iniciar nova conferência ou fechar a aba.</p>
+        <div className="mt-6 flex items-start gap-3 rounded-lg border border-l-4 border-l-brand-tint bg-card p-4 text-sm text-muted-foreground">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-tint" />
+          <p><b className="text-foreground">Privacidade:</b> o servidor processa os arquivos apenas em memória, sem gravá-los. Os originais ficam somente nesta aba, para retomada, e são descartados ao iniciar nova conferência ou fechar a aba.</p>
         </div>
 
         <AuditRules />
