@@ -248,12 +248,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
 
   return (
     <section className="audit-report mt-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <ReportHeader title={title} crtNumber={crtDocs.map((d) => d.doc_number ?? "Não identificado").join(", ") || "Não enviado"} status={overall === "ok" ? "Aprovado" : overall === "div" ? "Divergência" : "Atenção"} onReset={onReset} />
+      <ReportHeader title={title} crtNumber={crtDocs.map((d) => d.doc_number ?? "Não identificado").join(", ") || "Não enviado"} status={overall === "ok" ? "Aprovado" : overall === "div" ? "Divergência" : "Atenção"} onReset={onReset} exporter={inv[0]?.exporter ?? crt?.exporter} importer={inv[0]?.importer ?? crt?.importer} origin={crt?.origin ?? inv[0]?.origin} destination={crt?.destination ?? inv[0]?.destination} />
 
-      <div className="mb-4 flex items-start gap-2 rounded-md border border-success/30 bg-success/5 p-3 text-xs">
-        <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
-        <span>{extractions.length} arquivo(s) processado(s) em memória no servidor e descartado(s) imediatamente.</span>
-      </div>
       {errors.length > 0 && (
         <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
           {errors.map((e) => <div key={e}>{e}</div>)}
@@ -436,6 +432,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
 
         </div>
       </details>
+      <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"><ShieldCheck className="h-3 w-3" />{extractions.length} arquivo(s) lidos apenas em memória e descartados após a conferência.</p>
     </section>
   );
 }

@@ -280,7 +280,7 @@ function Results({ onReset }: { onReset: () => void }) {
   const ring = { ok: "border-l-success", div: "border-l-destructive", warn: "border-l-warning" };
   return (
     <section className="audit-report mt-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <ReportHeader title="Apex Tool Group / Coimfer S.A." crtNumber="BR358830502" status="Atenção" onReset={onReset} demo />
+      <ReportHeader title="Apex Tool Group / Coimfer S.A." crtNumber="BR358830502" status="Atenção" onReset={onReset} demo exporter="Apex Tool Group" importer="Coimfer S.A." />
 
       <div className="report-metrics grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {metrics.map((m) => (
