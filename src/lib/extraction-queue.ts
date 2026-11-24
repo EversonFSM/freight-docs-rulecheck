@@ -16,24 +16,28 @@ export function retryDelay(retryAfter: string | null, attempt: number, now = Dat
 
 // This is the only automatic retry layer. Network/stream failures are ambiguous:
 // they are never automatically replayed because the upstream may have billed them.
+type JobOutcome = { completed?: FileExtraction; failure?: ExtractionFailure; stop?: { resumable: boolean; resumeAt: number } };
+
+// Up to `concurrency` documents run at once (default 2). A stop (credit/access/transient block or
+// ambiguous network failure) prevents new jobs from starting; only unfinished jobs from the
+// earliest stopped one onwards stay pending for resume.
 export async function runExtractionQueue(jobs: ExtractionJob[], options: {
   fetch?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
   now?: () => number;
   onProgress?: (done: number, message: string) => void;
+  concurrency?: number;
 } = {}): Promise<QueueResult> {
   const send = options.fetch ?? fetch;
   const wait = options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const now = options.now ?? Date.now;
-  const result: QueueResult = { completed: [], failures: [], pending: [], resumeAt: 0 };
-  for (const [index, job] of jobs.entries()) {
+  const outcomes: (JobOutcome | undefined)[] = [];
+  let next = 0, done = 0, stopped = false;
+
+  const processJob = async (job: ExtractionJob): Promise<JobOutcome> => {
     if (job.docType === "nf" && /\.xml$/i.test(job.file.name)) {
       const cce = parseCce(await readText(job.file).catch(() => ""));
-      if (cce) {
-        result.completed.push({ job, result: { docType: "nf", fileName: job.file.name, data: { doc_number: null, issue_date: cce.issuedAt, items: [], referenced_documents: [], nfe_access_keys: [], freight_legs: [] } as unknown as FileExtraction["data"], cce } });
-        options.onProgress?.(index + 1, "");
-        continue;
-      }
+      if (cce) return { completed: { docType: "nf", fileName: job.file.name, data: { doc_number: null, issue_date: cce.issuedAt, items: [], referenced_documents: [], nfe_access_keys: [], freight_legs: [] } as unknown as FileExtraction["data"], cce } };
     }
     let runId: string | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -44,33 +48,47 @@ export async function runExtractionQueue(jobs: ExtractionJob[], options: {
       try {
         response = await send("/api/extract", { method: "POST", body: form, headers: runId ? { "X-Lovable-AIG-Run-ID": runId } : {} });
       } catch {
-        result.failures.push({ job, message: "Falha de conexão; confirme antes de retomar, pois o processamento pode ter ocorrido.", resumable: true });
-        result.pending = jobs.slice(index);
-        return result;
+        return { failure: { job, message: "Falha de conexão; confirme antes de retomar, pois o processamento pode ter ocorrido.", resumable: true }, stop: { resumable: true, resumeAt: 0 } };
       }
       runId ??= response.headers.get("X-Lovable-AIG-Run-ID");
       const body = await response.json().catch(() => ({ error: "Resposta interrompida ou inválida; confirme antes de retomar.", retryable: false }));
-      if (response.ok && body.data && body.docType === job.docType) {
-        result.completed.push({ job, result: body as FileExtraction });
-        break;
-      }
+      if (response.ok && body.data && body.docType === job.docType) return { completed: body as FileExtraction };
       const transient = (response.status === 429 || response.status >= 500) && body.retryable === true;
       const delay = transient ? retryDelay(response.headers.get("Retry-After"), attempt, now()) : 0;
       if (transient && attempt < 2 && delay <= 30_000) {
-        options.onProgress?.(index, `${job.file.name}: nova tentativa ${attempt + 1}/2 em ${Math.ceil(delay / 1000)} s`);
+        options.onProgress?.(done, `${job.file.name}: nova tentativa ${attempt + 1}/2 em ${Math.ceil(delay / 1000)} s`);
         await wait(delay);
         continue;
       }
       const resumable = transient || response.status === 402 || ((response.status === 401 || response.status === 403) && body.requiresOwnerAction === true);
-      result.failures.push({ job, message: body.error ?? "Falha na extração.", resumable });
-      if (transient || [401, 402, 403, 404].includes(response.status)) {
-        result.pending = resumable ? jobs.slice(index) : [];
-        result.resumeAt = transient ? now() + delay : 0;
-        return result;
-      }
-      break;
+      const failure = { job, message: body.error ?? "Falha na extração.", resumable };
+      if (transient || [401, 402, 403, 404].includes(response.status)) return { failure, stop: { resumable, resumeAt: transient ? now() + delay : 0 } };
+      return { failure };
     }
-    options.onProgress?.(index + 1, "");
+    return { failure: { job, message: "Falha na extração.", resumable: false } };
+  };
+
+  const worker = async () => {
+    while (!stopped && next < jobs.length) {
+      const index = next++;
+      const outcome = await processJob(jobs[index]!);
+      outcomes[index] = outcome;
+      if (outcome.stop) stopped = true;
+      else options.onProgress?.(++done, "");
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(options.concurrency ?? 2, jobs.length)) }, worker));
+
+  const result: QueueResult = { completed: [], failures: [], pending: [], resumeAt: 0 };
+  const stopIndex = outcomes.findIndex((o) => o?.stop);
+  outcomes.forEach((o, i) => {
+    if (o?.completed) result.completed.push({ job: jobs[i]!, result: o.completed });
+    if (o?.failure) result.failures.push(o.failure);
+  });
+  if (stopIndex >= 0) {
+    const stop = outcomes[stopIndex]!.stop!;
+    result.pending = stop.resumable ? jobs.filter((_, i) => i >= stopIndex && !outcomes[i]?.completed && !(outcomes[i]?.failure && !outcomes[i]?.stop)) : [];
+    result.resumeAt = Math.max(0, ...outcomes.map((o) => o?.stop?.resumeAt ?? 0));
   }
   return result;
 }

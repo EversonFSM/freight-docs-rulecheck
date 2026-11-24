@@ -13,3 +13,14 @@ describe("planilhas", () => {
     expect(t).toContain("### Aba: PL\nPeso\t727");
   });
 });
+describe("limpeza das planilhas", () => {
+  it("descarta linhas em branco, colunas vazias e abas vazias ou ocultas", () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["NCM", "", "Qtd"], ["", "", ""], ["3405", "", 12]]), "Itens");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[""]]), "Vazia");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Lixo", 1]]), "Oculta");
+    wb.Workbook = { Sheets: [{ name: "Itens" }, { name: "Vazia" }, { name: "Oculta", Hidden: 1 }] };
+    const t = spreadsheetToText(new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" })), "x.xlsx");
+    expect(t).toBe("### Aba: Itens\nNCM\tQtd\n3405\t12");
+  });
+});
