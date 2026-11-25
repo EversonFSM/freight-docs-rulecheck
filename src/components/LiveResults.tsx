@@ -3,7 +3,7 @@ import { cceRegistered } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
 import {
-  AlertTriangle, CheckCircle2, Scale, DollarSign, Link2, MapPin, Building2, Truck, PackageCheck,
+  AlertTriangle, CheckCircle2, Link2, MapPin, Building2, Truck, PackageCheck,
   Layers, FileEdit, ShieldCheck, RotateCcw, ClipboardCopy, Check, Globe2, ChevronDown,
 } from "lucide-react";
 import { reconcileGoodsValue, reconcileDueValues, campo14Equation, campo16Equation, fobFcaNotice } from "@/lib/goods-value";
@@ -42,7 +42,7 @@ type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "ger
 type MatrixRow = { l: string; c: Record<DocKey, string>; s: St };
 type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St; lbl?: string | undefined };
 
-export function LiveResults({ extractions, errors, onReset, submittedCounts }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts }) {
+export function LiveResults({ extractions, errors, onReset, submittedCounts, mode = "audit" }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts; mode?: "draft" | "audit" }) {
   const rules = useIncotermRules();
   const nfDuplicates = reconcileNfDuplicates(extractions);
   const by = (k: DocKey) => k === "nf" ? nfDuplicates.unique : extractions.filter((e) => e.docType === k && !e.cce).map((e) => e.data);
@@ -190,14 +190,6 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
   const divs = findings.filter((f) => f.s === "div").length, warns = findings.filter((f) => f.s === "warn").length;
   const overall: St = divs ? "div" : warns ? "warn" : "ok";
 
-  const metrics = [
-    { icon: overall === "ok" ? CheckCircle2 : AlertTriangle, label: "Status da Carga", value: overall === "ok" ? "Aprovado" : overall === "div" ? "Divergência" : "Atenção", note: `${divs} divergência(s) · ${warns} alerta(s)`, s: overall },
-    { icon: Globe2, label: "Incoterm", value: incoterms.join(" / ") || "—", note: "Faturas · CRT · DU-E", s: sInc },
-    { icon: Scale, label: "Divergência de Peso", value: plGross != null && crt?.gross_weight_kg != null ? `${n(crt.gross_weight_kg - plGross, 3)} kg` : "—", note: `CRT vs soma de ${pl.length} romaneio(s)`, s: sGross },
-    { icon: DollarSign, label: `Valor ${currency} vs NF (R$)`, value: `${n(invVal, 2)}`, note: nfBrl != null ? `NF-e: R$ ${n(nfBrl, 2)}${invVal ? ` · taxa implícita ${n(nfBrl / invVal, 4)}` : ""}` : "NF-e não enviada", s: nfBrl != null && invVal ? "ok" : "warn" as St },
-    { icon: Link2, label: "Vínculo DU-E x NF-e", value: sLink === "ok" ? "Vinculado" : sLink === "div" ? "Divergente" : "Incompleto", note: nfLink.found.length || nfLink.missing.length ? `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length} NF vinculada(s)${nfLink.found[0] ? ` · ${nfLink.found.map(nfLabel).join(", ")}` : ""}` : "por número e série", s: sLink },
-  ];
-  const ring = { ok: "border-l-success", div: "border-l-destructive", warn: "border-l-warning" };
   const title = [inv[0]?.exporter ?? crt?.exporter, inv[0]?.importer ?? crt?.importer].filter(Boolean).join(" / ") || "Conferência dos documentos enviados";
 
   const consRows: { l: string; cons: string; crt: string; due: string; s: St }[] = [
@@ -267,17 +259,25 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
         </div>
       )}
 
-      <div className="report-metrics grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {metrics.map((m) => (
-          <div key={m.label} className={`rounded-lg border border-l-4 bg-card p-4 ${ring[m.s]}`}>
-            <div className="flex items-center justify-between text-xs text-muted-foreground">{m.label} <m.icon className="h-4 w-4" /></div>
-            <div className="mt-2 break-words font-display text-xl font-extrabold">{m.value}</div>
-            <div className="mt-1 text-xs text-muted-foreground">{m.note}</div>
-            <div className="mt-2"><Badge s={m.s} /></div>
+      {(() => {
+        const pendingRect = [...fields, ...dueFields].filter((f) => f.status !== "ok").length;
+        const apto = mode === "draft" ? divs === 0 : divs === 0 && pendingRect === 0;
+        const msg = mode === "draft"
+          ? (apto ? "Dados da documentação consistentes: copie o Draft do CRT abaixo." : `${divs} divergência(s) entre Invoice, Packing List e NF-e: corrija antes de emitir o CRT.`)
+          : (apto ? "CRT e documentos conferem; nenhum campo a retificar." : `${pendingRect || divs} ponto(s) a corrigir: use a Guia de Retificação abaixo.`);
+        return (
+          <div role="status" className={`mb-4 flex items-center gap-3 rounded-lg border border-l-4 bg-card p-4 ${apto ? "border-l-success" : "border-l-destructive"}`}>
+            {apto ? <CheckCircle2 className="h-6 w-6 shrink-0 text-success" /> : <AlertTriangle className="h-6 w-6 shrink-0 text-destructive" />}
+            <div className="min-w-0">
+              <p className={`font-display text-xl font-extrabold ${apto ? "text-success" : "text-destructive"}`}>{apto ? "Apto para emissão" : "Requer retificação"}</p>
+              <p className="text-sm text-muted-foreground">{msg}{warns ? ` · ${warns} alerta(s) para revisar.` : ""}</p>
+            </div>
           </div>
-        ))}
-      </div>
+        );
+      })()}
 
+      {mode === "draft" && <CrtDraftPanel fields={crtDraft} title={title} hasCrt={false} />}
+      {mode === "audit" && (crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
       <MatrixPanel rows={matrix} />
 
@@ -296,9 +296,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts }: {
         {fobFca && <p className="border-t px-5 py-3 text-xs"><span className="font-semibold text-primary">Informativo — FOB x FCA:</span> {fobFca}</p>}
       </div>
 
-      <CrtDraftPanel fields={crtDraft} title={title} hasCrt={!!crt} />
-
-      {(crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
+      {mode === "audit" && <CrtDraftPanel fields={crtDraft} title={title} hasCrt={!!crt} />}
+      {mode === "draft" && (crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
       {cces.length > 0 && (
         <div className="mt-6 overflow-hidden rounded-lg border bg-card">

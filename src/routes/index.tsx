@@ -390,7 +390,9 @@ function Index() {
   const [retryMessage, setRetryMessage] = useState("");
   const [resumeAt, setResumeAt] = useState(0);
   const [retainedErrors, setRetainedErrors] = useState<string[]>([]);
-  const count = DOCS.filter((d) => (files[d.key]?.length ?? 0) > 0).length;
+  const [mode, setMode] = useState<"draft" | "audit">("draft");
+  const visibleDocs = mode === "draft" ? DOCS.filter((d) => d.key !== "crt" && d.key !== "due") : DOCS;
+  const count = visibleDocs.filter((d) => (files[d.key]?.length ?? 0) > 0).length;
 
   const reset = () => {
     submittedCounts.current = { nf: 0, due: 0 };
@@ -404,8 +406,8 @@ function Index() {
       return;
     }
     busy.current = true;
-    const jobs = resume ? pending : DOCS.flatMap((d) => (files[d.key] ?? []).map((file) => ({ docType: d.key, file })));
-    if (!resume) { completed.current = []; setRetainedErrors([]); submittedCounts.current = { nf: files.nf?.length ?? 0, due: files.due?.length ?? 0 }; }
+    const jobs = resume ? pending : visibleDocs.flatMap((d) => (files[d.key] ?? []).map((file) => ({ docType: d.key, file })));
+    if (!resume) { completed.current = []; setRetainedErrors([]); submittedCounts.current = { nf: files.nf?.length ?? 0, due: mode === "audit" ? files.due?.length ?? 0 : 0 }; }
     setRetryMessage(""); setPending([]);
     setPhase("loading");
     if (!jobs.length) {
@@ -450,8 +452,17 @@ function Index() {
 
         <AuditRules />
 
-        <fieldset disabled={phase === "loading" || pending.length > 0} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5 disabled:pointer-events-none">
-          {DOCS.map((d) => (
+        <div role="tablist" aria-label="Modo de trabalho" className="mt-6 inline-flex rounded-lg border bg-card p-1">
+          {([["draft", "Elaborar novo CRT", "Invoice · Packing List · NF-e"], ["audit", "Auditar CRT emitido", "5 documentos"]] as const).map(([k, label, hint]) => (
+            <button key={k} type="button" role="tab" aria-selected={mode === k} disabled={phase === "loading" || pending.length > 0} onClick={() => setMode(k)}
+              className={`rounded-md px-4 py-2 text-left text-sm transition ${mode === k ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}>
+              <span className="block font-semibold">{label}</span><span className="block text-[11px] opacity-80">{hint}</span>
+            </button>
+          ))}
+        </div>
+
+        <fieldset disabled={phase === "loading" || pending.length > 0} className={`mt-4 grid gap-4 sm:grid-cols-2 disabled:pointer-events-none ${mode === "draft" ? "lg:grid-cols-3" : "lg:grid-cols-5"}`}>
+          {visibleDocs.map((d) => (
             <Dropzone key={d.key} doc={d} files={files[d.key] ?? []} onAdd={(fs) => setFiles((p) => ({ ...p, [d.key]: [...(p[d.key] ?? []), ...fs] }))} onRemove={(i) => setFiles((p) => ({ ...p, [d.key]: (p[d.key] ?? []).filter((_, j) => j !== i) }))} />
           ))}
         </fieldset>
@@ -468,7 +479,7 @@ function Index() {
           {pending.length > 0 && <p className="text-center text-sm text-warning-foreground">{pending.length} arquivo(s) preservado(s) nesta aba. Retome após resolver o bloqueio; documentos concluídos não serão reenviados.</p>}
           {resumeAt > 0 && pending.length > 0 && <p className="text-xs text-muted-foreground">Retomada disponível a partir de {new Date(resumeAt).toLocaleTimeString("pt-BR")}.</p>}
           {retryMessage && <p role="status" className="text-center text-sm text-muted-foreground">{retryMessage}</p>}
-          <span className="text-xs text-muted-foreground">{count}/5 categorias com arquivos{count === 0 && " · sem arquivos, exibe a demonstração Apex Tool Group"}</span>
+          <span className="text-xs text-muted-foreground">{count}/{visibleDocs.length} categorias com arquivos{count === 0 && " · sem arquivos, exibe a demonstração Apex Tool Group"}</span>
         </div>
 
         {phase === "loading" && (
@@ -479,7 +490,7 @@ function Index() {
             <p className="text-xs text-muted-foreground">Invoice · Packing List · CRT · NF-e · DU-E</p>
           </div>
         )}
-        {phase === "done" && (live ? <LiveResults extractions={live.extractions} errors={live.errors} onReset={reset} submittedCounts={submittedCounts.current} /> : <Results onReset={reset} />)}
+        {phase === "done" && (live ? <LiveResults extractions={live.extractions} errors={live.errors} onReset={reset} submittedCounts={submittedCounts.current} mode={mode} /> : <Results onReset={reset} />)}
       </main>
     </div>
   );

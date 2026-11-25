@@ -25,3 +25,4 @@
 - CC-e (NF-e event 110110) is recognized and read locally in the browser by the pure module src/lib/cce.ts before any AI call; CC-e files are shown separately and never audited as NF-e.
 - Commercial description check (CRT Campo 11 x Invoice/NF-e per NCM) lives in the browser-safe pure module src/lib/item-descriptions.ts; accents/case/spacing never count as divergence.
 - The CRT draft (src/lib/crt-draft.ts) is built only from Invoice/Packing List/NF-e data and never invents freight values; CRT and DU-E uploads are optional, and the live report shows a unified matrix and exceptions first with details collapsed.
+- Extraction prompts in src/routes/api/extract.ts are specialized per document type (PROMPTS map) over one shared json_schema, so each document only carries its own rules.
