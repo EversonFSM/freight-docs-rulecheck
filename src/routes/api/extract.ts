@@ -1,3 +1,4 @@
+import { firstPdfPage } from "@/lib/pdf-pages";
 import { isSpreadsheetName, spreadsheetToText } from "@/lib/spreadsheet";
 import { createFileRoute } from "@tanstack/react-router";
 import { createLovableAiGatewayRunIdFetch, getLovableAiGatewayRunId, getLovableAiGatewayResponseHeaders } from "@/lib/server/run-id";
@@ -106,6 +107,7 @@ export const Route = createFileRoute("/api/extract")({
         } else if (isXml) {
           content.push({ type: "text", text: `Conteúdo XML do documento:\n${new TextDecoder().decode(bytes).slice(0, 300_000)}` });
         } else {
+          if (docType === "crt") bytes = (await firstPdfPage(bytes)).bytes;
           content.push({ type: "file", file: { filename: file.name, file_data: `data:application/pdf;base64,${toBase64(bytes)}` } });
         }
         bytes = null;
