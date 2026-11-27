@@ -317,36 +317,6 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
         </div>
       )}
 
-      {items.some((it) => it.s !== "ok") && (
-      <div className="mt-6 overflow-hidden rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-5 py-3"><PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Conciliação de Itens</h3><span className="ml-auto font-mono text-xs text-muted-foreground">quantidades por documento</span></div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-navy text-left text-xs text-navy-foreground"><tr><th className="px-4 py-2.5">NCM</th><th className="px-4 py-2.5">Descrição</th>{KEYS.map((k) => <th key={k} className="px-4 py-2.5 text-center">{LABEL[k]}</th>)}<th className="px-4 py-2.5">Status</th></tr></thead>
-            <tbody>
-              {items.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">Nenhum item com NCM identificado.</td></tr>}
-              {items.map((it) => (
-                <tr key={it.ncm} className="border-t align-top">
-                  <td className="px-4 py-3 font-mono">{it.ncm}</td><td className="px-4 py-3">{it.desc}{it.descDiv && <div className="mt-1 flex items-start gap-1 text-xs font-medium text-destructive"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /><span>CRT declara: {it.descCheck!.crt}</span></div>}</td>
-                  {KEYS.map((k) => <td key={k} className="px-4 py-3 text-center font-mono text-xs">{k in it.qty ? (it.qty[k] ? n(it.qty[k]) : "✓") : <span className="text-muted-foreground">—</span>}</td>)}
-                  <td className="px-4 py-3"><Badge s={it.s} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      )}
-      {hazards.status !== "ok" && (
-      <div className="mt-6 border bg-card">
-        <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3"><AlertTriangle className="h-4 w-4 text-primary" /><h3 className="font-bold">Conciliação de Produtos Perigosos</h3><Badge s={hazards.status} /></div>
-        {hazards.rows.length ? <div className="overflow-x-auto"><table className="w-full text-sm">
-          <thead className="bg-navy text-left text-xs text-navy-foreground"><tr><th className="px-4 py-3">Número da ONU</th>{KEYS.map((k) => <th className="px-4 py-3" key={k}>{LABEL[k]} · Classe de Risco</th>)}<th className="px-4 py-3">Status</th></tr></thead>
-          <tbody>{hazards.rows.map((row) => <tr key={row.unNumber} className="border-t align-top"><td className="px-4 py-3 font-mono">{row.unNumber}</td>{KEYS.map((k) => <td className="px-4 py-3 font-mono" key={k}>{row.classes[k]?.join(" / ") || "—"}</td>)}<td className="px-4 py-3"><Badge s={row.status} /></td></tr>)}</tbody>
-        </table></div> : null}
-        <p className="px-5 py-3 text-sm text-muted-foreground">{hazards.detail}</p>
-      </div>
-      )}
       {crt && (
         <div className="mt-6 space-y-2 rounded-lg border bg-card px-5 py-4 text-sm break-words">
           <p className="text-xs font-semibold uppercase text-muted-foreground">Memória de cálculo · Campos 14 e 16</p>

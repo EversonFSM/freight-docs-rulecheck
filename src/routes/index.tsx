@@ -102,13 +102,6 @@ const Badge = ({ s, children }: { s: St; children?: React.ReactNode }) => {
   return <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold ring-1 ${cls}`}>{children ?? (s === "ok" ? "Conforme" : s === "div" ? "Divergente" : "Atenção")}</span>;
 };
 
-const ITEMS = [
-  { ncm: "8203.20.10", desc: "Alicates", refs: ["Relacionado", "Relacionado", "Declarado", "Relacionado", "Relacionado"], s: "ok" as St },
-  { ncm: "8205.59.00", desc: "Chaves hexagonais", refs: ["Relacionado", "Relacionado", "Declarado", "Relacionado", "Relacionado"], s: "ok" as St },
-  { ncm: "8203.10.10", desc: "Limas", refs: ["Relacionado", "Relacionado", "Declarado", "Relacionado", "Relacionado"], s: "ok" as St },
-];
-const DOC_LABELS = ["INV", "PL", "CRT", "NF", "DU-E"];
-
 type CrtField = {
   campo: number;
   nome: string;
@@ -204,72 +197,6 @@ function CrtRectificationGuide() {
   );
 }
 
-const INVOICES = [
-  { id: "8201547562", usd: 43110.48 },
-];
-const PACKINGS = [
-  { id: "879656052", vol: 1, net: 38.412, gross: 106, cbm: 0.388 },
-  { id: "879595863", vol: 3, net: 559.976, gross: 621, cbm: 2.517 },
-];
-
-function Consolidation() {
-  const invUsd = INVOICES.reduce((s, i) => s + i.usd, 0);
-  const plGross = PACKINGS.reduce((s, i) => s + i.gross, 0);
-  const plNet = PACKINGS.reduce((s, i) => s + i.net, 0);
-  const plVol = PACKINGS.reduce((s, i) => s + i.vol, 0);
-  const plCbm = PACKINGS.reduce((s, i) => s + i.cbm, 0);
-  const n = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-  const rows: { l: string; cons: string; crt: string; due: string; s: St }[] = [
-    { l: "Valor total (USD)", cons: n(invUsd, 2), crt: n(43110.48, 2), due: "Conforme", s: "ok" },
-    { l: "Peso bruto (kg)", cons: n(plGross, 3), crt: n(727, 3), due: "—", s: "ok" },
-    { l: "Peso líquido (kg)", cons: n(plNet, 3), crt: n(598.388, 3), due: "—", s: "ok" },
-    { l: "Volumes", cons: n(plVol), crt: n(4), due: "—", s: "ok" },
-    { l: "Cubagem (m³)", cons: n(plCbm, 3), crt: n(2.905, 3), due: "—", s: "ok" },
-  ];
-  return (
-    <div className="mt-6 overflow-hidden rounded-lg border bg-card">
-      <div className="flex items-center gap-2 border-b px-5 py-3">
-        <Layers className="h-4 w-4 text-primary" /><h3 className="font-bold">Consolidação de Faturas e Packing Lists</h3>
-        <span className="ml-auto font-mono text-xs text-muted-foreground">{INVOICES.length} invoices · {PACKINGS.length} packing lists vs CRT e DU-E</span>
-      </div>
-      <div className="grid gap-px bg-border md:grid-cols-2">
-        <div className="bg-card p-5">
-          <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Commercial Invoices</p>
-          {INVOICES.map((i) => (
-            <div key={i.id} className="flex justify-between border-b py-1.5 font-mono text-sm last:border-0"><span>{i.id}</span><span>USD {n(i.usd, 2)}</span></div>
-          ))}
-          <div className="mt-2 flex justify-between font-mono text-sm font-bold"><span>Total</span><span>USD {n(invUsd, 2)}</span></div>
-        </div>
-        <div className="bg-card p-5">
-          <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Packing Lists</p>
-          {PACKINGS.map((p) => (
-            <div key={p.id} className="flex justify-between gap-3 border-b py-1.5 font-mono text-sm last:border-0"><span>#{p.id}</span><span className="text-right">{p.vol} vol · PB {n(p.gross, 3)} kg · PL {n(p.net, 3)} kg · {n(p.cbm, 3)} m³</span></div>
-          ))}
-          <div className="mt-2 flex justify-between gap-3 font-mono text-sm font-bold"><span>Total</span><span className="text-right">{plVol} vol · PB {n(plGross, 3)} kg · PL {n(plNet, 3)} kg · {n(plCbm, 3)} m³</span></div>
-        </div>
-      </div>
-      <div className="overflow-x-auto border-t">
-        <table className="w-full text-sm">
-          <thead className="bg-navy text-left text-xs text-navy-foreground">
-            <tr><th className="px-4 py-2.5">Grandeza</th><th className="px-4 py-2.5 text-right">Consolidado INV/PL</th><th className="px-4 py-2.5 text-right">CRT</th><th className="px-4 py-2.5 text-right">DU-E</th><th className="px-4 py-2.5">Status</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.l} className="border-t">
-                <td className="px-4 py-3 font-medium">{r.l}</td>
-                <td className="px-4 py-3 text-right font-mono">{r.cons}</td>
-                <td className={`px-4 py-3 text-right font-mono ${r.crt !== r.cons && r.crt !== "—" ? "text-destructive" : ""}`}>{r.crt}</td>
-                <td className={`px-4 py-3 text-right font-mono ${r.due !== r.cons ? "text-destructive" : ""}`}>{r.due}</td>
-                <td className="px-4 py-3"><Badge s={r.s} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
 function Results({ onReset }: { onReset: () => void }) {
   const metrics = [
     { icon: AlertTriangle, label: "Status da Carga", value: "Atenção", note: "4 pontos a validar", s: "warn" as St },
@@ -296,55 +223,6 @@ function Results({ onReset }: { onReset: () => void }) {
         ))}
       </div>
 
-      <div className="mt-6 rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-5 py-3">
-          <Truck className="h-4 w-4 text-primary" /><h3 className="font-bold">Dados do Transporte</h3>
-          <span className="ml-2 font-mono text-xs text-muted-foreground">extraído do CRT nº BR358830502</span>
-        </div>
-        <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { icon: Truck, l: "CRT", v: "BR358830502" },
-            { icon: Building2, l: "Transportadora no CRT", v: "BBM Logística S.A." },
-            { icon: Building2, l: "Transportadora nos romaneios", v: "Transportes e Logística ET Eireli" },
-            { icon: MapPin, l: "Aduana de saída (Campo 18)", v: "Chuí-BR / Chuy" },
-          ].map((d) => (
-            <div key={d.l} className="bg-card p-5">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground"><d.icon className="h-3.5 w-3.5" />{d.l}</div>
-              <div className="mt-1 font-medium">{d.v}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-6 overflow-hidden rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-5 py-3">
-          <PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Conciliação de Itens</h3>
-          <span className="ml-auto font-mono text-xs text-muted-foreground">{DOC_LABELS.join(" · ")}</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-navy text-left text-xs text-navy-foreground">
-              <tr>
-                <th className="px-4 py-2.5">NCM</th><th className="px-4 py-2.5">Descrição</th>
-                {DOC_LABELS.map((label) => <th key={label} className="px-4 py-2.5 text-center">{label}</th>)}
-                <th className="px-4 py-2.5">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ITEMS.map((it) => (
-                <tr key={it.ncm} className="border-t align-top">
-                  <td className="px-4 py-3 font-mono">{it.ncm}</td>
-                  <td className="px-4 py-3">{it.desc}</td>
-                  {it.refs.map((ref, i) => <td key={DOC_LABELS[i]} className="px-4 py-3 text-center"><span className="rounded bg-success/10 px-2 py-1 text-xs font-medium text-success">{ref}</span></td>)}
-                  <td className="px-4 py-3"><Badge s={it.s} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <Consolidation />
 
       <CrtRectificationGuide />
 
