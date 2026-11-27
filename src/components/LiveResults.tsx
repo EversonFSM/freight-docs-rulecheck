@@ -317,40 +317,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
         </div>
       )}
 
-      <details className="mt-6 rounded-lg border bg-card">
-        <summary className="flex cursor-pointer items-center gap-2 px-5 py-3 font-bold"><Layers className="h-4 w-4 text-primary" />Detalhes e memórias de cálculo<span className="ml-auto text-xs font-normal text-muted-foreground">transporte, 24 campos, itens, perigosos, consolidação, CRT e DU-E</span></summary>
-        <div className="border-t p-4">
-      <div className="mt-6 rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-5 py-3"><Truck className="h-4 w-4 text-primary" /><h3 className="font-bold">Dados do Transporte</h3><span className="ml-2 font-mono text-xs text-muted-foreground">extraído do CRT {crt?.doc_number ?? "—"}</span></div>
-        <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { icon: Truck, l: "Placa", v: crt?.vehicle_plate ?? "—" },
-            { icon: Building2, l: "Transportadora no CRT", v: crt?.carrier ?? "—" },
-            { icon: Building2, l: "Transportadora nos romaneios", v: plCarriers.join(", ") || "—" },
-            { icon: MapPin, l: "Origem / Destino", v: `${crt?.origin ?? "—"} → ${crt?.destination ?? "—"}` },
-            { icon: Globe2, l: "Fronteira identificada", v: borderTxt },
-            ...legs.map((l, k) => ({ icon: Truck, l: `Trecho ${k + 1} · ${LEG_LABEL[l.kind]}${fr.externalLeg === k ? " · = Campo 19" : ""}`, v: `${l.description ?? "—"}: ${fCur} ${n(l.value, 2)}` })),
-          ].map((d) => (
-            <div key={d.l} className="bg-card p-5"><div className="flex items-center gap-2 text-xs text-muted-foreground"><d.icon className="h-3.5 w-3.5" />{d.l}</div><div className="mt-1 font-medium">{d.v}</div></div>
-          ))}
-        </div>
-      </div>
-
-      {coverage.length > 0 && (
-        <div className="mt-6 rounded-lg border bg-card">
-          <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3"><Truck className="h-4 w-4 text-primary" /><h3 className="font-bold">Cobertura dos 24 campos do CRT</h3><span className="ml-auto text-xs text-muted-foreground">{coverage.filter((c) => c.status === "ok").length}/24 conformes</span></div>
-          <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
-            {coverage.map((c) => (
-              <div key={c.campo} className="bg-card p-4">
-                <div className="flex items-start justify-between gap-2"><span className="text-xs font-semibold text-muted-foreground">Campo {c.campo} · {c.nome}</span><Badge s={c.status} /></div>
-                <div className="mt-1 whitespace-pre-line break-words text-sm font-medium">{c.valor}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{c.nota}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
+      {items.some((it) => it.s !== "ok") && (
       <div className="mt-6 overflow-hidden rounded-lg border bg-card">
         <div className="flex items-center gap-2 border-b px-5 py-3"><PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Conciliação de Itens</h3><span className="ml-auto font-mono text-xs text-muted-foreground">quantidades por documento</span></div>
         <div className="overflow-x-auto">
@@ -369,7 +336,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
           </table>
         </div>
       </div>
-
+      )}
+      {hazards.status !== "ok" && (
       <div className="mt-6 border bg-card">
         <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3"><AlertTriangle className="h-4 w-4 text-primary" /><h3 className="font-bold">Conciliação de Produtos Perigosos</h3><Badge s={hazards.status} /></div>
         {hazards.rows.length ? <div className="overflow-x-auto"><table className="w-full text-sm">
@@ -378,60 +346,14 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
         </table></div> : null}
         <p className="px-5 py-3 text-sm text-muted-foreground">{hazards.detail}</p>
       </div>
-
-      <div className="mt-6 overflow-hidden rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-5 py-3"><Layers className="h-4 w-4 text-primary" /><h3 className="font-bold">Consolidação de Faturas e Packing Lists</h3><span className="ml-auto font-mono text-xs text-muted-foreground">{inv.length} invoices · {pl.length} packing lists vs CRT e DU-E</span></div>
-        <div className="grid gap-px bg-border md:grid-cols-2">
-          <div className="bg-card p-5">
-            <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Commercial Invoices</p>
-            {inv.map((i, k) => <div key={k} className="flex justify-between border-b py-1.5 font-mono text-sm last:border-0"><span>{i.doc_number ?? "—"}</span><span>{i.currency ?? ""} {n(i.total_value, 2)}</span></div>)}
-            <div className="mt-2 flex justify-between font-mono text-sm font-bold"><span>Total</span><span>{currency} {n(invVal, 2)}</span></div>
-          </div>
-          <div className="bg-card p-5">
-            <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Packing Lists</p>
-            {pl.map((p, k) => <div key={k} className="flex justify-between gap-3 border-b py-1.5 font-mono text-sm last:border-0"><span>#{p.doc_number ?? "—"}</span><span className="text-right">{n(p.volumes)} vol · PB {n(p.gross_weight_kg, 3)} · PL {n(p.net_weight_kg, 3)} kg · {n(p.cbm, 3)} m³</span></div>)}
-            <div className="mt-2 flex justify-between gap-3 font-mono text-sm font-bold"><span>Total</span><span className="text-right">{n(plVol)} vol · PB {n(plGross, 3)} · PL {n(plNet, 3)} kg · {n(plCbm, 3)} m³</span></div>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-6 overflow-hidden rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-5 py-3"><Truck className="h-4 w-4 text-primary" /><h3 className="font-bold">Auditoria do CRT</h3><span className="ml-auto font-mono text-xs text-muted-foreground">INV/PL x CRT</span></div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-navy text-left text-xs text-navy-foreground"><tr><th className={TH}>Grandeza</th><th className={`${TH} text-right`}>Consolidado INV/PL</th><th className={`${TH} text-right`}>CRT</th><th className={TH}>Status</th></tr></thead>
-            <tbody>{consRows.map((r) => <tr key={r.l} className="border-t"><td className="px-4 py-3 font-medium">{r.l}</td><td className="px-4 py-3 text-right font-mono">{r.cons}</td><td className="px-4 py-3 text-right font-mono">{r.crt}</td><td className="px-4 py-3"><Badge s={r.s} /></td></tr>)}</tbody>
-          </table>
-        </div>
-        <div className="space-y-2 border-t px-5 py-4 text-sm">
-          <p className="text-xs font-semibold uppercase text-muted-foreground">Memória de cálculo</p>
+      )}
+      {crt && (
+        <div className="mt-6 space-y-2 rounded-lg border bg-card px-5 py-4 text-sm break-words">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">Memória de cálculo · Campos 14 e 16</p>
           <p><span className="font-semibold">Campo 14:</span> <span className="font-mono">{eq14}</span></p>
           <p><span className="font-semibold">Campo 16:</span> <span className="font-mono">{eq16}</span></p>
-          {fobFca && <p className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs"><span className="font-semibold text-primary">Informativo — FOB x FCA:</span> {fobFca}</p>}
         </div>
-      </div>
-
-      <div className="mt-6 overflow-hidden rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-5 py-3"><Link2 className="h-4 w-4 text-primary" /><h3 className="font-bold">Auditoria da DU-E</h3><span className="ml-auto font-mono text-xs text-muted-foreground">{dueDoc ? `DU-E ${dueDoc.doc_number ?? "—"}` : "DU-E não enviada"}</span></div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-navy text-left text-xs text-navy-foreground"><tr><th className={TH}>Grandeza</th><th className={`${TH} text-right`}>Consolidado INV/PL/NF</th><th className={`${TH} text-right`}>DU-E</th><th className={TH}>Status</th></tr></thead>
-            <tbody>{dueRows.map((r) => <tr key={r.l} className="border-t"><td className="px-4 py-3 font-medium">{r.l}</td><td className="px-4 py-3 text-right font-mono">{r.cons}</td><td className="px-4 py-3 text-right font-mono">{r.due}</td><td className="px-4 py-3"><Badge s={r.s} /></td></tr>)}</tbody>
-          </table>
-        </div>
-        <div className="space-y-2 border-t px-5 py-4 text-sm break-words">
-          <p className="text-xs font-semibold uppercase text-muted-foreground">Memória de cálculo da DU-E</p>
-          <p><span className="font-semibold">Quantidade de NF-e:</span> {nfQuantity.detail}</p>
-          <p className="font-mono">{dueValue.deductionEquation}</p>
-          <p className="font-mono">{dueValue.invoiceEquation}</p>
-          <p><span className="font-semibold">VMCV:</span> {dueValue.vmcv.detail}</p>
-          <p><span className="font-semibold">VMLE:</span> {dueValue.vmle.detail}</p>
-          <p><span className="font-semibold">Frete e seguro:</span> {dueValue.deductions.detail}</p>
-        </div>
-      </div>
-
-        </div>
-      </details>
+      )}
       <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"><ShieldCheck className="h-3 w-3" />{extractions.length} arquivo(s) lidos apenas em memória e descartados após a conferência.</p>
     </section>
   );
