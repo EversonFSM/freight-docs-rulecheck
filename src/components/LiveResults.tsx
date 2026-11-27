@@ -135,8 +135,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   // Guia de retificação
   const allNfs = [...nfLink.found, ...nfLink.missing];
   const dueFields: CrtField[] = dueDoc ? [
-    { campo: 1, label: "DU-E — VMCV", nome: "Valor da Mercadoria na Condição de Venda", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmcv, 2)}`, sugerido: dueValue.vmcv.expected == null ? "Confirmar o total das Invoices e o Campo 14 do CRT" : `${currency} ${n(dueValue.vmcv.expected, 2)} (total Invoice / Campo 14)`, motivo: `${dueValue.vmcv.detail} ${dueValue.vmcv.action}`, status: sValDue },
-    { campo: 4, label: "DU-E — VMLE", nome: "Valor da Mercadoria no Local de Embarque", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmle, 2)}`, sugerido: dueValue.invoiceNet == null ? "Confirmar o valor líquido da Invoice e o Campo 16 do CRT" : `${currency} ${n(dueValue.invoiceNet, 2)} (líquido FOB/FCA / Campo 16)`, motivo: `${dueValue.vmle.detail} ${dueValue.vmle.action}`, status: dueValue.vmle.status },
+    { campo: 1, label: "DU-E — VMCV", nome: "Valor na condição de venda", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmcv, 2)}`, sugerido: dueValue.vmcv.expected == null ? "Confirmar total da Invoice" : `${currency} ${n(dueValue.vmcv.expected, 2)}`, motivo: dueValue.vmcv.detail, status: sValDue },
+    { campo: 4, label: "DU-E — VMLE", nome: "Valor no local de embarque", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmle, 2)}`, sugerido: dueValue.invoiceNet == null ? "Confirmar valor líquido da Invoice" : `${currency} ${n(dueValue.invoiceNet, 2)}`, motivo: dueValue.vmle.detail, status: dueValue.vmle.status },
     { campo: 2, label: "DU-E", nome: "Vínculo de NF-e (número e série)", atual: nfLink.found.length ? nfLink.found.map(nfLabel).join(", ") : "Nenhuma NF-e enviada vinculada", sugerido: allNfs.length ? allNfs.map(nfLabel).join(", ") : "Informar as NF-e da exportação", motivo: nfLink.detail, status: sLink },
     { campo: 3, label: "DU-E", nome: "Peso Líquido (kg)", atual: `P.L. ${n(dueDoc.net_weight_kg, 3)} kg`, sugerido: `P.L. ${n(plNet, 3)} kg`, motivo: "Peso líquido da DU-E diverge da soma dos Packing Lists.", status: cmp(plNet, dueDoc.net_weight_kg) },
   ] : [];
@@ -179,8 +179,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   if (dueDoc) add(nfQuantity.status, "Quantidade de NF-e anexadas x DU-E", nfQuantity.detail, nfQuantity.action);
   if (dueDoc) add(sLink, "Vínculo DU-E x NF-e (número e série)", nfLink.detail, sLink === "ok" ? "Nenhuma ação necessária." : sLink === "div" ? "Incluir na DU-E as NF-e não vinculadas ou conferir número/série." : "Enviar NF-e e DU-E com número e série legíveis.");
   if (dueDoc) {
-    add(sValDue, "VMCV da DU-E x Invoice e Campo 14", dueValue.vmcv.detail, dueValue.vmcv.action);
-    add(dueValue.vmle.status, "VMLE da DU-E x líquido da Invoice e Campo 16", dueValue.vmle.detail, dueValue.vmle.action);
+    add(sValDue, "VMCV — Valor na condição de venda", dueValue.vmcv.detail, dueValue.vmcv.action);
+    add(dueValue.vmle.status, "VMLE — Valor no local de embarque", dueValue.vmle.detail, dueValue.vmle.action);
     add(dueValue.deductions.status, "Deduções da DU-E x frete e seguro", dueValue.deductions.detail, dueValue.deductions.action);
     const netStatus = cmp(plNet, dueDoc.net_weight_kg);
     add(netStatus, "Peso líquido DU-E x Packing Lists", `DU-E: ${n(dueDoc.net_weight_kg, 3)} kg · Packing Lists: ${n(plNet, 3)} kg.`, netStatus === "ok" ? "Nenhuma ação necessária." : "Conferir o peso líquido declarado na DU-E e nos Packing Lists.");
@@ -423,6 +423,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
           <p className="text-xs font-semibold uppercase text-muted-foreground">Memória de cálculo da DU-E</p>
           <p><span className="font-semibold">Quantidade de NF-e:</span> {nfQuantity.detail}</p>
           <p className="font-mono">{dueValue.deductionEquation}</p>
+          <p className="font-mono">{dueValue.invoiceEquation}</p>
           <p><span className="font-semibold">VMCV:</span> {dueValue.vmcv.detail}</p>
           <p><span className="font-semibold">VMLE:</span> {dueValue.vmle.detail}</p>
           <p><span className="font-semibold">Frete e seguro:</span> {dueValue.deductions.detail}</p>

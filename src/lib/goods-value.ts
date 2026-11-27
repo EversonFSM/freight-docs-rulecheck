@@ -99,22 +99,24 @@ export function reconcileDueValues(i: DueValueInput) {
   const round = (v: number) => Math.round(v * 100) / 100;
   const money = (v: number | null) => v == null ? "não identificado" : `${i.currency} ${fmt(v)}`;
   const currencies = i.invoiceCurrencies ?? [i.currency];
-  const sameCurrency = (other: string | null | undefined) => {
-    const names = [...currencies, i.dueCurrency ?? i.currency, other ?? i.currency].map((c) => c?.trim().toUpperCase());
+  const sameCurrency = (references: (string | null)[]) => {
+    const names = [...references, i.dueCurrency === undefined ? i.currency : i.dueCurrency].map((c) => c?.trim().toUpperCase());
     return names.every(Boolean) && new Set(names).size === 1;
   };
+  const invoiceCompatible = sameCurrency(currencies);
+  const crtCompatible = (currency: string | null | undefined) => sameCurrency([currency === undefined ? i.currency : currency]);
   const check = (actual: number | null, expected: number | null, label: string, compatible = true): DueValueCheck => {
     const difference = actual == null || expected == null || !compatible ? null : round(actual - expected);
     const status: GvStatus = difference == null ? "warn" : near(actual ?? 0, expected ?? 0) ? "ok" : "div";
     return { actual, expected, difference, status,
-      detail: `${label}: declarado ${money(actual)} · referência ${money(expected)}${!compatible ? "; moedas distintas ou não identificadas, sem conversão automática" : difference == null ? "; dados insuficientes para conferir" : ` · diferença ${money(difference)}`}.`,
-      action: status === "ok" ? "Nenhuma ação necessária." : status === "warn" ? "Confirmar os valores e a moeda nos documentos antes de retificar." : "Conferir a memória de cálculo e retificar o valor divergente na DU-E ou no documento de referência." };
+      detail: !compatible ? `${label}: confirmar a moeda; sem conversão automática.` : `${label}: DU-E ${money(actual)} · referência ${money(expected)}${difference == null ? "; dados insuficientes" : status === "div" ? ` · diferença ${money(difference)}` : "; confere"}.`,
+      action: status === "ok" ? "Nenhuma ação necessária." : status === "warn" ? "Confirmar valores e moeda." : "Conferir e retificar o valor divergente." };
   };
-  const combine = (checks: DueValueCheck[], equation: string): DueValueCheck => {
+  const combine = (checks: DueValueCheck[], equation = ""): DueValueCheck => {
     const first = checks[0];
     if (!first) throw new Error("Reconciliação sem referências");
     const status: GvStatus = checks.some((c) => c.status === "div") ? "div" : checks.some((c) => c.status === "warn") ? "warn" : "ok";
-    return { ...first, status, detail: `${equation} ${checks.map((c) => c.detail).join(" ")}`, action: checks.find((c) => c.status === status)?.action ?? first.action };
+    return { ...first, status, detail: [equation, ...checks.map((c) => c.detail)].filter(Boolean).join(" "), action: checks.find((c) => c.status === status)?.action ?? first.action };
   };
   const hasInvoiceCharges = i.invoiceFreight != null || i.invoiceInsurance != null;
   const netTerms = i.invoiceIncoterms.length > 0 && i.invoiceIncoterms.every((t) => t != null && NET_TERMS.includes(t.toUpperCase().trim()));
@@ -138,16 +140,16 @@ export function reconcileDueValues(i: DueValueInput) {
     : `Invoice ${money(i.invoiceTotal)} − frete ${money(i.invoiceFreight ?? 0)} − seguro ${money(i.invoiceInsurance ?? 0)} = líquido FOB/FCA ${money(invoiceNet)} (parcelas não destacadas não são presumidas como custos adicionais).`;
   const deductionEquation = `DU-E: VMCV ${money(i.vmcv)} − VMLE ${money(i.vmle)} = deduções ${money(actualDeductions)}.`;
   const vmcv = combine([
-    check(i.vmcv, i.invoiceTotal, "VMCV x total das Invoices", sameCurrency(i.currency)),
-    check(i.vmcv, i.campo14, "VMCV x Campo 14 do CRT", sameCurrency(i.campo14Currency)),
-  ], `VMCV ${money(i.vmcv)} → total Invoice ${money(i.invoiceTotal)} · Campo 14 ${money(i.campo14)}.`);
+    check(i.vmcv, i.invoiceTotal, "VMCV x Invoice", invoiceCompatible),
+    ...(i.campo14 == null ? [] : [check(i.vmcv, i.campo14, "VMCV x Campo 14", crtCompatible(i.campo14Currency))]),
+  ]);
   const vmle = combine(withExpected([
-    check(i.vmle, invoiceNet, "VMLE x líquido da Invoice", sameCurrency(i.currency)),
-    check(i.vmle, i.campo16, "VMLE x Campo 16 do CRT", sameCurrency(i.campo16Currency)),
-  ]), invoiceEquation);
+    check(i.vmle, invoiceNet, "VMLE x Invoice líquida", invoiceCompatible),
+    ...(i.campo16 == null ? [] : [check(i.vmle, i.campo16, "VMLE x Campo 16", crtCompatible(i.campo16Currency))]),
+  ]));
   const deductions = combine(withExpected([
-    check(actualDeductions, invoiceDeductions, "Deduções DU-E x frete + seguro da Invoice", sameCurrency(i.currency)),
-    check(actualDeductions, crtDeductions, "Deduções DU-E x frete internacional + seguro destacados no CRT", sameCurrency(i.crtCurrency)),
+    check(actualDeductions, invoiceDeductions, "Deduções DU-E x frete + seguro da Invoice", invoiceCompatible),
+    check(actualDeductions, crtDeductions, "Deduções DU-E x frete internacional + seguro destacados no CRT", crtCompatible(i.crtCurrency)),
   ]), `${deductionEquation} Invoice: frete ${money(i.invoiceFreight)} + seguro ${money(i.invoiceInsurance)} = ${money(invoiceDeductions)}. CRT: frete internacional ${money(i.crtFreight)} + seguro ${money(i.crtInsurance)} = ${money(crtDeductions)}.`);
   if (zeroMatch && deductions.status === "ok") deductions.detail += " VMCV igual ao VMLE e sem frete/seguro destacados: deduções zero, conforme.";
   if (actualDeductions != null && actualDeductions < 0) {

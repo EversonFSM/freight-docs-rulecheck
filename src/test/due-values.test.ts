@@ -71,8 +71,36 @@ describe("DU-E: VMCV, VMLE e deduções", () => {
     expect(r.deductions.status).toBe("warn");
   });
   it("CRT ausente não oculta divergência da Invoice", () => {
-    expect(reconcileDueValues({ ...base, campo14: null, campo16: null }).vmcv.status).toBe("warn");
+    expect(reconcileDueValues({ ...base, campo14: null, campo16: null }).vmcv.status).toBe("ok");
     expect(reconcileDueValues({ ...base, campo14: null, campo16: null, vmcv: 11000 }).vmcv.status).toBe("div");
+  });
+  it("VMCV e VMLE em USD conferem sem campos opcionais do CRT", () => {
+    const r = reconcileDueValues({ ...base, dueCurrency: "USD", invoiceCurrencies: ["USD"], campo14: null, campo16: null, campo14Currency: null, campo16Currency: null });
+    expect(r.vmcv.status).toBe("ok");
+    expect(r.vmle.status).toBe("ok");
+    expect(r.vmcv.expected).toBe(10000);
+    expect(r.vmle.expected).toBe(9150);
+  });
+  it("campos monetários em USD conferem independentemente da moeda do frete", () => {
+    const r = reconcileDueValues({ ...base, dueCurrency: "USD", invoiceCurrencies: ["USD"], campo14Currency: "USD", campo16Currency: "USD", crtCurrency: "BRL" });
+    expect(r.vmcv.status).toBe("ok");
+    expect(r.vmle.status).toBe("ok");
+    expect(r.deductions.status).toBe("warn");
+  });
+  it("valor igual com moeda ausente não é confirmado em USD", () => {
+    const r = reconcileDueValues({ ...base, dueCurrency: null });
+    expect(r.vmcv.status).toBe("warn");
+    expect(r.vmle.status).toBe("warn");
+  });
+  it("USD na Invoice não mascara moeda diferente nos campos do CRT", () => {
+    const r = reconcileDueValues({ ...base, dueCurrency: "USD", campo14Currency: "BRL", campo16Currency: "BRL" });
+    expect(r.vmcv.status).toBe("warn");
+    expect(r.vmle.status).toBe("warn");
+  });
+  it("referência incompleta da Invoice mantém VMCV e VMLE em atenção", () => {
+    const r = reconcileDueValues({ ...base, invoiceTotal: null });
+    expect(r.vmcv.status).toBe("warn");
+    expect(r.vmle.status).toBe("warn");
   });
   it("encargos do CRT não destacados deixam deduções em atenção", () => {
     expect(reconcileDueValues({ ...base, crtFreight: null, crtInsurance: null }).deductions.status).toBe("warn");

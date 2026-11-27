@@ -23,3 +23,4 @@
 - [x] Detectar NF-e duplicadas por número/série, excluir repetições da contagem, vínculo, itens e valores; alerta identifica nota e arquivos, 111 testes passaram e tela verificada com XML/PDF fictícios e extrações simuladas.
 - [x] Campo 11 e Conciliação de Itens: descrição da mercadoria do CRT x Invoice/NF-e por NCM, divergência na minuta; 118 testes passaram.
 - [x] Cobertura dos 24 campos do CRT: extração dos Campos 5–10, 20, 21, 23, 24 e cards individuais com status.
+- [x] Simplificar VMCV/VMLE e marcar Conforme quando referências disponíveis em USD conferirem; 151 testes passaram e os estados Conforme/Divergente/Atenção foram verificados na tela com extrações simuladas.
