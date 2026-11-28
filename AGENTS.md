@@ -27,3 +27,4 @@
 - The CRT draft (src/lib/crt-draft.ts) is built only from Invoice/Packing List/NF-e data and never invents freight values; CRT and DU-E uploads are optional, and the live report shows a unified matrix and exceptions first with details collapsed.
 - Extraction prompts in src/routes/api/extract.ts are specialized per document type (PROMPTS map) over one shared json_schema, so each document only carries its own rules.
 - CRT PDFs are trimmed in memory to page 1 (src/lib/pdf-pages.ts, pdf-lib) before extraction: the 5 vias are identical copies, so only one is read.
+- Currency names are normalized by normalizeCurrency in src/lib/goods-value.ts (US$/U$S/USD → USD, R$ → BRL); NF-e BRL is the fiscal currency and never enters the commercial currency agreement, to avoid false divergences.

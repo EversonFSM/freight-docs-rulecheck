@@ -100,7 +100,7 @@ export function reconcileDueValues(i: DueValueInput) {
   const money = (v: number | null) => v == null ? "não identificado" : `${i.currency} ${fmt(v)}`;
   const currencies = i.invoiceCurrencies ?? [i.currency];
   const sameCurrency = (references: (string | null)[]) => {
-    const names = [...references, i.dueCurrency === undefined ? i.currency : i.dueCurrency].map((c) => c?.trim().toUpperCase());
+    const names = [...references, i.dueCurrency === undefined ? i.currency : i.dueCurrency].map((c) => normalizeCurrency(c));
     return names.every(Boolean) && new Set(names).size === 1;
   };
   const invoiceCompatible = sameCurrency(currencies);
@@ -158,4 +158,19 @@ export function reconcileDueValues(i: DueValueInput) {
     deductions.action = "Conferir e retificar VMCV/VMLE; deduções de frete e seguro não podem ser negativas.";
   }
   return { vmcv, vmle, deductions, invoiceNet, invoiceDeductions, crtDeductions, actualDeductions, invoiceEquation, deductionEquation };
+}
+
+// Normaliza grafias de moeda: US$, U$S, U$, USD, dólar → USD; R$, real → BRL.
+export function normalizeCurrency(c: string | null | undefined): string | null {
+  const s = (c ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, "");
+  if (!s) return null;
+  if (/^(US\$|U\$S|U\$|USD|DOLAR(ES)?(AMERICANOS?)?|DOLLARS?)$/.test(s)) return "USD";
+  if (/^(R\$|BRL|REA(L|IS))$/.test(s)) return "BRL";
+  return s;
+}
+
+// Moedas da conferência comercial; a NF-e em reais é moeda fiscal e fica fora da comparação.
+export function currencyAgreement(vals: (string | null | undefined)[]): "ok" | "warn" | "div" {
+  const u = new Set(vals.map(normalizeCurrency).filter(Boolean));
+  return u.size === 0 ? "warn" : u.size === 1 ? "ok" : "div";
 }

@@ -6,7 +6,7 @@ import {
   AlertTriangle, CheckCircle2, Link2, MapPin, Building2, Truck, PackageCheck,
   Layers, FileEdit, ShieldCheck, RotateCcw, ClipboardCopy, Check, Globe2, ChevronDown,
 } from "lucide-react";
-import { reconcileGoodsValue, reconcileDueValues, campo14Equation, campo16Equation, fobFcaNotice } from "@/lib/goods-value";
+import { reconcileGoodsValue, reconcileDueValues, campo14Equation, campo16Equation, fobFcaNotice, normalizeCurrency, currencyAgreement } from "@/lib/goods-value";
 import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 import { Button } from "@/components/ui/button";
@@ -224,7 +224,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   const dash = (has: boolean, v: string) => (has ? v : "—");
   const matrix: MatrixRow[] = [
     { l: `Valor total (${currency})`, c: { invoice: n(invVal, 2), packing: "—", nf: nfBrl != null ? `R$ ${n(nfBrl, 2)}` : "—", crt: dash(!!crt, n(crt?.total_value, 2)), due: dash(!!dueDoc, `VMCV ${n(dueDoc?.vmcv, 2)}`) }, s: worst([invVal == null ? "warn" : "ok", crt ? sValCrt : "ok", dueDoc ? sValDue : "ok"]) },
-    { l: "Moeda", c: { invoice: list(inv.map((d) => d.currency)), packing: "—", nf: nf.length ? "BRL" : "—", crt: dash(!!crt, crt?.currency ?? "—"), due: dash(!!dueDoc, dueDoc?.currency ?? "—") }, s: txtAgree([...inv, ...crtDocs, ...due].map((d) => d.currency)) },
+    { l: "Moeda", c: { invoice: list(inv.map((d) => normalizeCurrency(d.currency))), packing: "—", nf: nf.length ? "BRL (moeda fiscal)" : "—", crt: dash(!!crt, normalizeCurrency(crt?.currency) ?? "—"), due: dash(!!dueDoc, normalizeCurrency(dueDoc?.currency) ?? "—") }, s: currencyAgreement([...inv, ...crtDocs, ...due].map((d) => d.currency)) },
     { l: "Incoterm", c: { invoice: list(inv.map((d) => d.incoterm)), packing: "—", nf: "—", crt: dash(!!crt, crt?.incoterm ?? "—"), due: dash(!!dueDoc, dueDoc?.incoterm ?? "—") }, s: sInc },
     { l: "Peso bruto (kg)", c: { invoice: n(sum(inv, "gross_weight_kg"), 3), packing: n(plGross, 3), nf: n(nfGross, 3), crt: dash(!!crt, n(crt?.gross_weight_kg, 3)), due: "—" }, s: agree([plGross, nfGross, crt?.gross_weight_kg]) },
     { l: "Peso líquido (kg)", c: { invoice: n(sum(inv, "net_weight_kg"), 3), packing: n(plNet, 3), nf: n(nfNet, 3), crt: dash(!!crt, n(crt?.net_weight_kg, 3)), due: dash(!!dueDoc, n(dueDoc?.net_weight_kg, 3)) }, s: agree([plNet, nfNet, crt?.net_weight_kg, dueDoc?.net_weight_kg]) },

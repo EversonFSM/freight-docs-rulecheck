@@ -126,3 +126,16 @@ describe("DU-E: VMCV, VMLE e deduções", () => {
     expect(buildRectificationDraft({ crtNumber: "1", dueNumber: "2", title: "Carga", fields: [], dueFields: [{ ...fields[0], campo: 1, nome: "Valor", atual: "10000", sugerido: "10000", motivo: good.vmcv.detail, status: good.vmcv.status }] })).not.toContain("ITENS A RETIFICAR");
   });
 });
+import { normalizeCurrency, currencyAgreement } from "@/lib/goods-value";
+describe("Normalização de moeda", () => {
+  it("US$, U$S e USD são a mesma moeda", () => {
+    expect(["US$", "U$S", "usd", "U$"].map(normalizeCurrency)).toEqual(["USD", "USD", "USD", "USD"]);
+    expect(currencyAgreement(["US$", "U$S", "USD"])).toBe("ok");
+  });
+  it("VMCV confere com Invoice em US$ e DU-E em USD", () => {
+    expect(reconcileDueValues({ ...base, invoiceCurrencies: ["US$"], dueCurrency: "U$S", campo14Currency: "USD", campo16Currency: "US$", crtCurrency: "USD" }).vmcv.status).toBe("ok");
+  });
+  it("moedas realmente diferentes continuam divergentes", () => {
+    expect(currencyAgreement(["USD", "EUR"])).toBe("div");
+  });
+});
