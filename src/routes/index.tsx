@@ -9,6 +9,7 @@ import {
 import { AuditRules } from "@/components/AuditRules";
 import { LiveResults } from "@/components/LiveResults";
 import { ReportHeader } from "@/components/ReportHeader";
+import { CopyValue } from "@/components/CopyValue";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { FileExtraction } from "@/lib/extraction-schema";
 import { Button } from "@/components/ui/button";
@@ -185,10 +186,9 @@ function CrtRectificationGuide() {
               <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Valor atual no CRT</div>
               <span className={f.status === "ok" ? "" : "font-medium text-destructive"}>{f.atual}</span>
             </div>
-            <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "bg-success/5 border-success/30"}`}>
-              <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Valor sugerido</div>
-              <span className={f.status === "ok" ? "" : "font-medium text-success"}>{f.sugerido}</span>
-              {f.status !== "ok" && <p className="mt-1 text-xs text-muted-foreground">{f.motivo}</p>}
+            <div className={`min-w-0 rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "bg-success/5 border-success/30"}`}>
+              <CopyValue value={f.sugerido} field={`CRT · Campo ${f.campo} · ${f.nome}`} className={f.status === "ok" ? "" : "font-medium text-success"} />
+              {f.status !== "ok" && <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">{f.motivo}</p>}
             </div>
           </div>
         ))}

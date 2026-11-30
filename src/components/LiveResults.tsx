@@ -11,6 +11,7 @@ import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 import { Button } from "@/components/ui/button";
 import { ReportHeader } from "@/components/ReportHeader";
+import { CopyValue } from "@/components/CopyValue";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
 import { reconcileNfLink, reconcileNfQuantity, reconcileNfDuplicates, nfLabel, type NfAttachmentCounts } from "@/lib/nfe-link";
 import { checkItemDescription } from "@/lib/item-descriptions";
@@ -362,7 +363,7 @@ function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumb
               <div className="mt-1 text-xs text-muted-foreground">{f.nome}</div><div className="mt-2"><Badge s={f.status}>{f.status === "warn" ? f.lbl : undefined}</Badge></div>
             </div>
             <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-destructive/30 bg-destructive/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{doc === "due" ? "Valor atual na DU-E" : "Valor atual no CRT"}</div><span className={f.status === "ok" ? "" : "font-medium text-destructive"}>{f.atual}</span></div>
-            <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-success/30 bg-success/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Valor sugerido</div><span className={`whitespace-pre-line ${f.status === "ok" ? "" : "font-medium text-success"}`}>{f.sugerido}</span>{f.status !== "ok" && <p className="mt-1 text-xs text-muted-foreground">{f.motivo}</p>}</div>
+            <div className={`min-w-0 rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-success/30 bg-success/5"}`}><CopyValue value={f.sugerido} field={`${doc === "due" ? "DU-E" : "CRT"} · Campo ${f.campo} · ${f.nome}`} className={f.status === "ok" ? "" : "font-medium text-success"} />{f.status !== "ok" && <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">{f.motivo}</p>}</div>
           </div>
         ))}
             </div>
@@ -412,7 +413,7 @@ function CrtDraftPanel({ fields, title, hasCrt }: { fields: CrtDraftField[]; tit
         {fields.map((f) => (
           <div key={f.campo} className="bg-card p-4">
             <div className="flex items-start justify-between gap-2"><span className="text-xs font-semibold text-muted-foreground">Campo {f.campo} · {f.nome}</span>{f.status !== "ok" && <Badge s="warn">A completar</Badge>}</div>
-            <div className="mt-1 whitespace-pre-line break-words text-sm font-medium">{f.valor}</div>
+            <CopyValue value={f.valor} field={`Draft · Campo ${f.campo} · ${f.nome}`} className="font-medium" />
             <div className="mt-1 text-[11px] text-muted-foreground">Fonte: {f.fonte}</div>
           </div>
         ))}
