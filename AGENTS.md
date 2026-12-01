@@ -33,4 +33,4 @@
 - CRT copy values: src/lib/crt-suggestions.ts.
 
 - Import checks: src/lib/import-checks.ts.
-- CRT x MIC checks render only in the dedicated MicMirrorPanel (LiveResults), not in the diagnosis, but still count toward the executive verdict.
+- CRT x MIC checks: only in MicMirrorPanel, still counted in the verdict.
