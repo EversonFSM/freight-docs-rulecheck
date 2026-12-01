@@ -7,6 +7,9 @@ const st = (cs: { title: string; status: string }[], t: string) => cs.find((c) =
 
 describe("CRT x MIC", () => {
   const crt = doc({ doc_number: "AR123", carrier: "Trans Sul Ltda", vehicle_plate: "ABC1D23 / XYZ9F87", gross_weight_kg: 1000, volumes: 10, currency: "USD", total_value: 5000 });
+  it("conforms when MIC declares DOL and CRT declares USD", () => {
+    expect(st(crossCrtMic(crt, doc({ currency: "DOL", total_value: 5000 })), "Valor da mercadoria CRT x MIC")).toBe("ok");
+  });
   it("conforms when MIC mirrors the CRT", () => {
     const r = crossCrtMic(crt, doc({ referenced_documents: ["CRT AR123"], carrier: "TRANS SUL LTDA", vehicle_plate: "ABC-1D23 XYZ-9F87", gross_weight_kg: 1000, volumes: 10, currency: "US$", total_value: 5000 }));
     expect(st(r, "Número do CRT citado no MIC")).toBe("ok");

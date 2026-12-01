@@ -160,11 +160,11 @@ export function reconcileDueValues(i: DueValueInput) {
   return { vmcv, vmle, deductions, invoiceNet, invoiceDeductions, crtDeductions, actualDeductions, invoiceEquation, deductionEquation };
 }
 
-// Normaliza grafias de moeda: US$, U$S, U$, USD, dólar → USD; R$, real → BRL.
+// Normaliza grafias de moeda: DOL, US$, U$S, U$, USD, dólar → USD; R$, real → BRL.
 export function normalizeCurrency(c: string | null | undefined): string | null {
   const s = (c ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, "");
   if (!s) return null;
-  if (/^(US\$|U\$S|U\$|USD|DOLAR(ES)?(AMERICANOS?)?|DOLLARS?)$/.test(s)) return "USD";
+  if (/^(DOL|US\$|U\$S|U\$|USD|DOLAR(ES)?(AMERICANOS?)?|DOLLARS?)$/.test(s)) return "USD";
   if (/^(R\$|BRL|REA(L|IS))$/.test(s)) return "BRL";
   return s;
 }

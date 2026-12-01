@@ -27,10 +27,10 @@
 - The CRT draft (src/lib/crt-draft.ts) is built only from Invoice/Packing List/NF-e data and never invents freight values; CRT and DU-E uploads are optional, and the live report shows a unified matrix and exceptions first with details collapsed.
 - Extraction prompts in src/routes/api/extract.ts are specialized per document type (PROMPTS map) over one shared json_schema, so each document only carries its own rules.
 - CRT PDFs are trimmed in memory to page 1 (src/lib/pdf-pages.ts, pdf-lib) before extraction: the 5 vias are identical copies, so only one is read.
-- Currency names are normalized by normalizeCurrency in src/lib/goods-value.ts (US$/U$S/USD → USD, R$ → BRL); NF-e BRL is the fiscal currency and never enters the commercial currency agreement, to avoid false divergences.
+- normalizeCurrency (goods-value.ts): DOL/US$/U$S/USD → USD, R$ → BRL; NF-e BRL is fiscal, not commercial.
 - CopyValue is shared by draft and rectification cards; it copies only the displayed field value, excluding headings and justifications, so pasted text stays consistent.
 - DU-E 15-day validity: pure module src/lib/due-validity.ts.
 - CRT copy values: src/lib/crt-suggestions.ts.
 
-- Import checks: src/lib/import-checks.ts.
+- Import checks: src/lib/import-checks.ts. MIC: 25 currency, 27 FOB, 28 freight/USD, 29 insurance/USD; never sum costs into FOB.
 - Routes: / hub, /exportacao + /importacao (Workspace), /crt-mic.

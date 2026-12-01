@@ -9,7 +9,7 @@ import { crossCrtMic } from "@/lib/import-checks";
 import type { ExtractedDoc } from "@/lib/extraction-schema";
 
 export const Route = createFileRoute("/crt-mic")({
-  head: () => ({ meta: [{ title: "Cruzamento CRT x MIC — ComexAI" }, { name: "description", content: "Espelhamento final entre o CRT e o MIC / MIC-DTA." }] }),
+  head: () => ({ meta: [{ title: "Cruzamento CRT x MIC — ComexAI" }, { name: "description", content: "Espelhamento final entre o CRT e o MIC / MIC-DTA." }, { property: "og:title", content: "Cruzamento CRT x MIC — ComexAI" }, { property: "og:description", content: "Espelhamento final entre o CRT e o MIC / MIC-DTA." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: CrtMicPage,
 });
 

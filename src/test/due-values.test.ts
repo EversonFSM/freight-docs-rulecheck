@@ -128,6 +128,12 @@ describe("DU-E: VMCV, VMLE e deduções", () => {
 });
 import { normalizeCurrency, currencyAgreement } from "@/lib/goods-value";
 describe("Normalização de moeda", () => {
+  it("DOL equivale a USD sem alterar outras moedas", () => {
+    expect(normalizeCurrency("DOL")).toBe("USD");
+    expect(normalizeCurrency(" dol ")).toBe("USD");
+    expect(currencyAgreement(["DOL", "USD", "US$", "U$S"])).toBe("ok");
+    expect(currencyAgreement(["DOL", "EUR"])).toBe("div");
+  });
   it("US$, U$S e USD são a mesma moeda", () => {
     expect(["US$", "U$S", "usd", "U$"].map(normalizeCurrency)).toEqual(["USD", "USD", "USD", "USD"]);
     expect(currencyAgreement(["US$", "U$S", "USD"])).toBe("ok");

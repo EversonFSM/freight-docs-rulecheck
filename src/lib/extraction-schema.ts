@@ -47,7 +47,9 @@ export type ExtractedDoc = {
   nfe_refs?: { number: string | null; series: string | null }[];
   packaging_description?: string | null;
   packages?: { kind: string | null; quantity: number | null; description: string | null }[];
+  /** MIC: Campo 28, explicitly denominated in USD; freight_currency holds USD. */
   freight_value?: number | null;
+  /** MIC: Campo 29, explicitly denominated in USD, independent of FOB currency. */
   insurance_value?: number | null;
   goods_value_declared?: number | null;
   goods_value_currency?: string | null;

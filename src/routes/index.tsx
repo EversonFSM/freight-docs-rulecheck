@@ -10,6 +10,7 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "ComexAI — Auditoria de Documentos Rodoviários" },
       { property: "og:description", content: "Conferência inteligente de documentos de comércio exterior no modal rodoviário." },
       { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Hub,
