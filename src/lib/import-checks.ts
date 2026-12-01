@@ -2,7 +2,7 @@ import type { ExtractedDoc } from "./extraction-schema";
 import { normalizeCurrency } from "./goods-value";
 
 export type St = "ok" | "warn" | "div";
-export type ImportCheck = { status: St; title: string; detail: string; action: string };
+export type ImportCheck = { status: St; title: string; detail: string; action: string; calculation?: string };
 
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const fmt = (v: number | null | undefined, d = 2) => (v == null ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -38,9 +38,23 @@ export function crossCrtMic(crt: ExtractedDoc, mic: ExtractedDoc): ImportCheck[]
   out.push({ status: sp, title: "Placas do veículo CRT x MIC", detail: `CRT: ${crt.vehicle_plate ?? "—"} · MIC: ${mic.vehicle_plate ?? "—"}.`, action: sp === "ok" ? OK : sp === "warn" ? "Confirmar placas do caminhão e semirreboque no MIC." : "Corrigir as placas para coincidirem nos dois documentos." });
   out.push(numCheck("Peso bruto CRT x MIC", "kg", crt.gross_weight_kg, mic.gross_weight_kg, "CRT", "MIC", "Retificar o peso bruto no CRT (Campo 12) ou no MIC."));
   out.push(numCheck("Volumes CRT x MIC", "vol", crt.volumes, mic.volumes, "CRT", "MIC", "Retificar a quantidade de volumes no CRT (Campo 11) ou no MIC.", 0));
-  const cur = normalizeCurrency(crt.currency) === normalizeCurrency(mic.currency) || !crt.currency || !mic.currency;
-  const sv = cur ? cmpNum(crt.total_value, mic.total_value) : "div";
-  out.push({ status: sv, title: "Valor da mercadoria CRT x MIC", detail: `CRT: ${crt.currency ?? ""} ${fmt(crt.total_value)} · MIC: ${mic.currency ?? ""} ${fmt(mic.total_value)}.`, action: sv === "ok" ? OK : sv === "warn" ? "Confirmar o valor no CRT e no MIC." : "Uniformizar valor e moeda no CRT (Campo 14) e no MIC." });
+  if (/\bCIP\b/i.test(crt.incoterm ?? "")) {
+    const crtCurrency = normalizeCurrency(crt.currency), fobCurrency = normalizeCurrency(mic.currency);
+    const compatible = crtCurrency === "USD" && fobCurrency === "USD" && (mic.freight_currency == null || normalizeCurrency(mic.freight_currency) === "USD");
+    const complete = mic.total_value != null && mic.freight_value != null && mic.insurance_value != null;
+    const expected = compatible && complete ? Math.round(((mic.total_value ?? 0) + (mic.freight_value ?? 0) + (mic.insurance_value ?? 0)) * 100) / 100 : null;
+    const difference = expected != null && crt.total_value != null ? Math.round((crt.total_value - expected) * 100) / 100 : null;
+    const status = cmpNum(crt.total_value, expected);
+    const money = (currency: string | null, value: number | null | undefined) => value == null ? "não identificado" : `${currency ?? "moeda não identificada"} ${fmt(value)}`;
+    out.push({ status, title: "Valor da mercadoria CRT x MIC",
+      detail: expected == null ? !compatible ? "Campo 14 (CIP): moedas ausentes ou incompatíveis; soma não realizada, sem conversão automática." : "Campo 14 (CIP): faltam valores legíveis nos Campos 27, 28 ou 29 do MIC; ausência não equivale a zero." : `Campo 14 (CIP): ${money(crtCurrency, crt.total_value)} · esperado: USD ${fmt(expected)} · diferença (CRT − esperado): ${money("USD", difference)}.`,
+      calculation: `MIC Campo 27 (FOB): ${money(fobCurrency, mic.total_value)} + Campo 28 (frete): ${money(normalizeCurrency(mic.freight_currency) ?? "USD", mic.freight_value)} + Campo 29 (seguro): ${money("USD", mic.insurance_value)} = ${expected == null ? "soma não verificável" : `USD ${fmt(expected)}`} → CRT Campo 14 (CIP): ${money(crtCurrency, crt.total_value)} → diferença (CRT − esperado): ${money("USD", difference)}.`,
+      action: status === "ok" ? OK : status === "warn" ? "Confirmar os valores dos Campos 27, 28 e 29 do MIC e a moeda do Campo 14 do CRT; não presumir parcelas ausentes nem converter moedas." : `Conferir as parcelas do MIC e retificar o Campo 14 (CIP) do CRT para USD ${fmt(expected)}.` });
+  } else {
+    const cur = normalizeCurrency(crt.currency) === normalizeCurrency(mic.currency) || !crt.currency || !mic.currency;
+    const sv = cur ? cmpNum(crt.total_value, mic.total_value) : "div";
+    out.push({ status: sv, title: "Valor da mercadoria CRT x MIC", detail: `CRT: ${crt.currency ?? ""} ${fmt(crt.total_value)} · MIC: ${mic.currency ?? ""} ${fmt(mic.total_value)}.`, action: sv === "ok" ? OK : sv === "warn" ? "Confirmar o valor no CRT e no MIC." : "Uniformizar valor e moeda no CRT (Campo 14) e no MIC." });
+  }
   const sb = cmpText(crt.customs_border ?? crt.customs_exit, mic.customs_border ?? mic.customs_exit);
   out.push({ status: sb, title: "Aduana de fronteira CRT x MIC", detail: `CRT: ${crt.customs_border ?? crt.customs_exit ?? "—"} · MIC: ${mic.customs_border ?? mic.customs_exit ?? "—"}.`, action: sb === "ok" ? OK : "Conferir a aduana de passagem (Campo 18 do CRT) e a do MIC." });
   return out;

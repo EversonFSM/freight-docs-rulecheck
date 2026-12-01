@@ -509,6 +509,7 @@ export function MicMirrorPanel({ checks, hasMic, hasCrt }: { checks: ReturnType<
             <div key={c.title} className="px-5 py-3 text-sm">
               <p className="flex flex-wrap items-center gap-2 font-semibold"><Badge s={c.status}>{c.status === "ok" ? "Conforme" : c.status === "div" ? "Divergente" : "Atenção"}</Badge>{c.title}</p>
               <p className="mt-1 break-words text-muted-foreground">{c.detail}</p>
+              {c.calculation && <p className="mt-2 break-words"><span className="font-semibold">Memória de cálculo:</span> {c.calculation}</p>}
               {c.status !== "ok" && <p className="mt-1"><span className="font-semibold text-primary">Ação:</span> {c.action}</p>}
             </div>
           ))}

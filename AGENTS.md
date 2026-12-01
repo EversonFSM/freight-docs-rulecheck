@@ -32,5 +32,5 @@
 - DU-E 15-day validity: pure module src/lib/due-validity.ts.
 - CRT copy values: src/lib/crt-suggestions.ts.
 
-- Import checks: src/lib/import-checks.ts. MIC: 25 currency, 27 FOB, 28 freight/USD, 29 insurance/USD; never sum costs into FOB.
+- import-checks.ts: CIP CRT14 = MIC27+28+29 (USD, all values); calculation shown; MIC FOB stays separate.
 - Routes: / hub, /exportacao + /importacao (Workspace), /crt-mic.

@@ -39,3 +39,35 @@ describe("Permiso x Fatura", () => {
     expect(st(r, "Incoterm Permiso x Fatura")).toBe("div");
   });
 });
+
+describe("CRT Campo 14 CIP x MIC Campos 27 + 28 + 29", () => {
+  const crt = doc({ incoterm: "CIP Buenos Aires", currency: "USD", total_value: 5850 });
+  const mic = doc({ currency: "DOL", total_value: 5000, freight_value: 800, freight_currency: "USD", insurance_value: 50 });
+  const value = (c = crt, m = mic) => crossCrtMic(c, m).find((r) => r.title === "Valor da mercadoria CRT x MIC");
+  it("confere CIP 5850 com FOB 5000 + frete 800 + seguro 50", () => {
+    expect(value()?.status).toBe("ok");
+    expect(value()?.calculation).toContain("USD 5.000,00");
+    expect(value()?.calculation).toContain("USD 800,00");
+    expect(value()?.calculation).toContain("USD 50,00 = USD 5.850,00");
+  });
+  it("detecta Campo 14 que repete FOB sem frete e seguro", () => {
+    expect(value(doc({ ...crt, total_value: 5000 }))?.status).toBe("div");
+    expect(value(doc({ ...crt, total_value: 5000 }))?.calculation).toContain("USD -850,00");
+  });
+  it.each(["total_value", "freight_value", "insurance_value"] as const)("não presume zero para %s ausente", (key) => {
+    expect(value(crt, doc({ ...mic, [key]: null }))?.status).toBe("warn");
+  });
+  it("aceita frete e seguro explicitamente zerados", () => {
+    expect(value(doc({ ...crt, total_value: 5000 }), doc({ ...mic, freight_value: 0, insurance_value: 0 }))?.status).toBe("ok");
+  });
+  it.each([null, "EUR"])("não soma FOB com moeda %s aos custos em USD", (currency) => {
+    expect(value(crt, doc({ ...mic, currency }))?.status).toBe("warn");
+  });
+  it("não compara soma USD com CRT em outra moeda", () => {
+    expect(value(doc({ ...crt, currency: "BRL" }))?.status).toBe("warn");
+  });
+  it("não soma os custos quando o CRT não é CIP", () => {
+    expect(value(doc({ ...crt, incoterm: "FOB", total_value: 5000 }))?.status).toBe("ok");
+    expect(value(doc({ ...crt, incoterm: "FOB" }))?.status).toBe("div");
+  });
+});
