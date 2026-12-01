@@ -29,4 +29,4 @@
 - CRT PDFs are trimmed in memory to page 1 (src/lib/pdf-pages.ts, pdf-lib) before extraction: the 5 vias are identical copies, so only one is read.
 - Currency names are normalized by normalizeCurrency in src/lib/goods-value.ts (US$/U$S/USD → USD, R$ → BRL); NF-e BRL is the fiscal currency and never enters the commercial currency agreement, to avoid false divergences.
 - CopyValue is shared by draft and rectification cards; it copies only the displayed field value, excluding headings and justifications, so pasted text stays consistent.
-- DU-E 15-day validity check lives in the browser-safe pure module src/lib/due-validity.ts (expired = Divergente, last 3 days or missing date = Atenção).
+- DU-E 15-day validity: pure module src/lib/due-validity.ts.
