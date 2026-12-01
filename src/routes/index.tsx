@@ -29,14 +29,24 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type DocKey = "invoice" | "packing" | "crt" | "nf" | "due";
+type DocKey = "invoice" | "packing" | "crt" | "nf" | "due" | "permiso" | "mic";
+type Flow = "export" | "import";
 const DOCS: { key: DocKey; n: number; title: string; sub: string; accept: string; formats: string }[] = [
   { key: "invoice", n: 1, title: "Commercial Invoice", sub: "Fatura comercial", accept: ".pdf,.xlsx,.xls,.csv", formats: "PDF, Excel ou CSV" },
   { key: "packing", n: 2, title: "Packing List", sub: "Romaneio de carga", accept: ".pdf,.xlsx,.xls,.csv", formats: "PDF, Excel ou CSV" },
   { key: "crt", n: 3, title: "CRT", sub: "Opcional · Conhecimento Rodoviário", accept: ".pdf", formats: "PDF" },
   { key: "nf", n: 4, title: "Nota Fiscal", sub: "NF-e de exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },
   { key: "due", n: 5, title: "DU-E", sub: "Opcional · Declaração Única de Exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },
+  { key: "permiso", n: 3, title: "Permiso de Embarque", sub: "Despacho de exportação do país de origem", accept: ".pdf", formats: "PDF" },
+  { key: "mic", n: 5, title: "MIC / MIC-DTA", sub: "Opcional · Manifesto Internacional de Carga", accept: ".pdf", formats: "PDF" },
 ];
+const FLOW_DOCS: Record<Flow, DocKey[]> = {
+  export: ["invoice", "packing", "nf", "due", "crt"],
+  import: ["invoice", "packing", "permiso", "crt", "mic"],
+};
+const docsFor = (flow: Flow, mode: "draft" | "audit") =>
+  FLOW_DOCS[flow].filter((k) => mode === "audit" || (k !== "crt" && k !== "due" && k !== "mic"))
+    .map((k, i) => ({ ...DOCS.find((d) => d.key === k)!, n: i + 1 }));
 
 const fmtSize = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(2)} MB`);
 
@@ -269,7 +279,8 @@ function Index() {
   const [resumeAt, setResumeAt] = useState(0);
   const [retainedErrors, setRetainedErrors] = useState<string[]>([]);
   const [mode, setMode] = useState<"draft" | "audit">("draft");
-  const visibleDocs = mode === "draft" ? DOCS.filter((d) => d.key !== "crt" && d.key !== "due") : DOCS;
+  const [flow, setFlow] = useState<Flow>("export");
+  const visibleDocs = docsFor(flow, mode);
   const count = visibleDocs.filter((d) => (files[d.key]?.length ?? 0) > 0).length;
 
   const reset = () => {
@@ -285,7 +296,7 @@ function Index() {
     }
     busy.current = true;
     const jobs = resume ? pending : visibleDocs.flatMap((d) => (files[d.key] ?? []).map((file) => ({ docType: d.key, file })));
-    if (!resume) { completed.current = []; setRetainedErrors([]); submittedCounts.current = { nf: files.nf?.length ?? 0, due: mode === "audit" ? files.due?.length ?? 0 : 0 }; }
+    if (!resume) { completed.current = []; setRetainedErrors([]); const has = (k: DocKey) => visibleDocs.some((d) => d.key === k); submittedCounts.current = { nf: has("nf") ? files.nf?.length ?? 0 : 0, due: has("due") ? files.due?.length ?? 0 : 0 }; }
     setRetryMessage(""); setPending([]);
     setPhase("loading");
     if (!jobs.length) {
@@ -330,8 +341,17 @@ function Index() {
 
         <AuditRules />
 
-        <div role="tablist" aria-label="Modo de trabalho" className="mt-6 inline-flex rounded-lg border bg-card p-1">
-          {([["draft", "Elaborar novo CRT", "Invoice · Packing List · NF-e"], ["audit", "Auditar CRT emitido", "5 documentos"]] as const).map(([k, label, hint]) => (
+        <div role="tablist" aria-label="Operação" className="mt-6 inline-flex rounded-lg border bg-card p-1">
+          {([["export", "Exportação", "Fatura · Packing · NF-e · DU-E · CRT"], ["import", "Importação", "Fatura · Packing · Permiso · CRT · MIC"]] as const).map(([k, label, hint]) => (
+            <button key={k} type="button" role="tab" aria-selected={flow === k} disabled={phase === "loading" || pending.length > 0} onClick={() => setFlow(k)}
+              className={`rounded-md px-4 py-2 text-left text-sm transition ${flow === k ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}>
+              <span className="block font-semibold">{label}</span><span className="block text-[11px] opacity-80">{hint}</span>
+            </button>
+          ))}
+        </div>
+
+        <div role="tablist" aria-label="Modo de trabalho" className="mt-3 ml-0 inline-flex sm:ml-3 rounded-lg border bg-card p-1">
+          {([["draft", "Elaborar novo CRT", flow === "export" ? "Invoice · Packing List · NF-e" : "Invoice · Packing List · Permiso"], ["audit", "Auditar CRT emitido", "5 documentos"]] as const).map(([k, label, hint]) => (
             <button key={k} type="button" role="tab" aria-selected={mode === k} disabled={phase === "loading" || pending.length > 0} onClick={() => setMode(k)}
               className={`rounded-md px-4 py-2 text-left text-sm transition ${mode === k ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}>
               <span className="block font-semibold">{label}</span><span className="block text-[11px] opacity-80">{hint}</span>
@@ -339,7 +359,7 @@ function Index() {
           ))}
         </div>
 
-        <fieldset disabled={phase === "loading" || pending.length > 0} className={`mt-4 grid gap-4 sm:grid-cols-2 disabled:pointer-events-none ${mode === "draft" ? "lg:grid-cols-3" : "lg:grid-cols-5"}`}>
+        <fieldset disabled={phase === "loading" || pending.length > 0} className={`mt-4 grid gap-4 sm:grid-cols-2 disabled:pointer-events-none ${visibleDocs.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-5"}`}>
           {visibleDocs.map((d) => (
             <Dropzone key={d.key} doc={d} files={files[d.key] ?? []} onAdd={(fs) => setFiles((p) => ({ ...p, [d.key]: [...(p[d.key] ?? []), ...fs] }))} onRemove={(i) => setFiles((p) => ({ ...p, [d.key]: (p[d.key] ?? []).filter((_, j) => j !== i) }))} />
           ))}

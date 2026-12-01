@@ -28,8 +28,9 @@ const Badge = ({ s, children }: { s: St; children?: ReactNode }) => {
   return <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold ring-1 ${cls}`}>{children ?? (s === "ok" ? "Conforme" : s === "div" ? "Divergente" : "Atenção")}</span>;
 };
 
-const KEYS: DocKey[] = ["invoice", "packing", "crt", "nf", "due"];
-const LABEL: Record<DocKey, string> = { invoice: "INV", packing: "PL", crt: "CRT", nf: "NF", due: "DU-E" };
+type MatrixKey = "invoice" | "packing" | "crt" | "nf" | "due";
+const KEYS: MatrixKey[] = ["invoice", "packing", "crt", "nf", "due"];
+const LABEL: Record<DocKey, string> = { invoice: "INV", packing: "PL", crt: "CRT", nf: "NF", due: "DU-E", permiso: "PE", mic: "MIC" };
 const n = (v: number | null | undefined, d = 0) => (v == null ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const sum = (docs: ExtractedDoc[], k: keyof ExtractedDoc) => {
   const vals = docs.map((d) => d[k]).filter((v): v is number => typeof v === "number");
@@ -42,7 +43,7 @@ const ncmKey = (s: string | null) => (s ?? "").replace(/\D/g, "").slice(0, 8);
 const worst = (a: St[]): St => (a.includes("div") ? "div" : a.includes("warn") ? "warn" : "ok");
 
 type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "geral"; lbl?: string | undefined };
-type MatrixRow = { l: string; c: Record<DocKey, string>; s: St };
+type MatrixRow = { l: string; c: Record<MatrixKey, string>; s: St };
 type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St; lbl?: string | undefined };
 
 export function LiveResults({ extractions, errors, onReset, submittedCounts, mode = "audit" }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts; mode?: "draft" | "audit" }) {

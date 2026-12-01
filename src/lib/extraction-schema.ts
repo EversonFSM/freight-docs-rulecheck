@@ -1,4 +1,4 @@
-export type DocKey = "invoice" | "packing" | "crt" | "nf" | "due";
+export type DocKey = "invoice" | "packing" | "crt" | "nf" | "due" | "permiso" | "mic";
 
 export type ExtractedItem = {
   un_number?: string | null;

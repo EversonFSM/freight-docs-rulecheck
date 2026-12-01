@@ -31,3 +31,5 @@
 - CopyValue is shared by draft and rectification cards; it copies only the displayed field value, excluding headings and justifications, so pasted text stays consistent.
 - DU-E 15-day validity: pure module src/lib/due-validity.ts.
 - CRT copy-ready values: src/lib/crt-suggestions.ts; separates instructions.
+
+- Export/Import slots: FLOW_DOCS in src/routes/index.tsx.
