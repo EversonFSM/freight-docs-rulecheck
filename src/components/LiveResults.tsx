@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { reconcileGoodsValue, reconcileDueValues, campo14Equation, campo16Equation, fobFcaNotice, normalizeCurrency, currencyAgreement } from "@/lib/goods-value";
 import { evaluateIncoterm, useIncotermRules } from "@/lib/incoterm-rules";
+import { crossCrtMic, crossPermisoInvoice } from "@/lib/import-checks";
 import type { DocKey, ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 import { Button } from "@/components/ui/button";
 import { ReportHeader } from "@/components/ReportHeader";
@@ -199,6 +200,9 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     add(netStatus, "Peso líquido DU-E x Packing Lists", `DU-E: ${n(dueDoc.net_weight_kg, 3)} kg · Packing Lists: ${n(plNet, 3)} kg.`, netStatus === "ok" ? "Nenhuma ação necessária." : "Conferir o peso líquido declarado na DU-E e nos Packing Lists.");
   }
   grp = "geral";
+  const micDoc = by("mic")[0], permisoDoc = by("permiso")[0];
+  if (crt && micDoc) for (const c of crossCrtMic(crt, micDoc)) add(c.status, c.title, c.detail, c.action);
+  if (permisoDoc && inv.length) for (const c of crossPermisoInvoice(permisoDoc, inv)) add(c.status, c.title, c.detail, c.action);
   if (!crt) { const c = evaluateIncoterm(incoterms[0] ?? null, null, rules); add(c.status, `Matriz Incoterms 2020 — ${c.title}`, c.detail, c.action); }
   const divs = findings.filter((f) => f.s === "div").length, warns = findings.filter((f) => f.s === "warn").length;
   const overall: St = divs ? "div" : warns ? "warn" : "ok";

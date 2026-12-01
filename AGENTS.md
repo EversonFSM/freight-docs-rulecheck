@@ -32,4 +32,4 @@
 - DU-E 15-day validity: pure module src/lib/due-validity.ts.
 - CRT copy-ready values: src/lib/crt-suggestions.ts; separates instructions.
 
-- Export/Import slots: FLOW_DOCS in src/routes/index.tsx.
+- Export/Import slots: FLOW_DOCS in src/routes/index.tsx; CRT x MIC and Permiso x Invoice checks: src/lib/import-checks.ts.
