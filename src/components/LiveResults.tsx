@@ -278,6 +278,20 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
       })()}
 
       {mode === "draft" && <CrtDraftPanel fields={crtDraft} title={title} hasCrt={false} />}
+      {mode === "audit" && coverage.length > 0 && (
+        <section className="mb-4 rounded-lg border bg-card">
+          <div className="flex items-center gap-2 border-b px-5 py-3"><ShieldCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Cobertura dos 24 campos do CRT</h3></div>
+          <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {coverage.map((c) => (
+              <div key={c.campo} className="min-w-0 rounded-md border p-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"><p className="min-w-0 text-xs font-semibold">Campo {c.campo} · {c.nome}</p><Badge s={c.status}>{c.status === "ok" ? "Conforme" : c.status === "div" ? "Divergente" : "Atenção"}</Badge></div>
+                <p className="mt-1 break-words text-sm">{c.valor}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{c.nota}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {mode === "audit" && (crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
       <MatrixPanel rows={matrix} />
