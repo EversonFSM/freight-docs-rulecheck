@@ -388,7 +388,7 @@ function Index() {
             <p className="text-xs text-muted-foreground">Invoice · Packing List · CRT · NF-e · DU-E</p>
           </div>
         )}
-        {phase === "done" && (live ? <LiveResults extractions={live.extractions} errors={live.errors} onReset={reset} submittedCounts={submittedCounts.current} mode={mode} /> : <Results onReset={reset} />)}
+        {phase === "done" && (live ? <LiveResults extractions={live.extractions} errors={live.errors} onReset={reset} submittedCounts={submittedCounts.current} mode={mode} flow={flow} /> : <Results onReset={reset} />)}
       </main>
     </div>
   );

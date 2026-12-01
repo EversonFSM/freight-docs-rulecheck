@@ -47,7 +47,7 @@ type Finding = { s: St; t: string; d: string; a: string; g: "crt" | "due" | "ger
 type MatrixRow = { l: string; c: Record<MatrixKey, string>; s: St };
 type CrtField = { campo: number; label?: string; nome: string; atual: string; sugerido: string; motivo: string; status: St; lbl?: string | undefined };
 
-export function LiveResults({ extractions, errors, onReset, submittedCounts, mode = "audit" }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts; mode?: "draft" | "audit" }) {
+export function LiveResults({ extractions, errors, onReset, submittedCounts, mode = "audit", flow = "export" }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts; mode?: "draft" | "audit"; flow?: "export" | "import" }) {
   const rules = useIncotermRules();
   const nfDuplicates = reconcileNfDuplicates(extractions);
   const by = (k: DocKey) => k === "nf" ? nfDuplicates.unique : extractions.filter((e) => e.docType === k && !e.cce).map((e) => e.data);
@@ -201,10 +201,10 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   }
   grp = "geral";
   const micDoc = by("mic")[0], permisoDoc = by("permiso")[0];
-  if (crt && micDoc) for (const c of crossCrtMic(crt, micDoc)) add(c.status, c.title, c.detail, c.action);
+  const micChecks = crt && micDoc ? crossCrtMic(crt, micDoc) : [];
   if (permisoDoc && inv.length) for (const c of crossPermisoInvoice(permisoDoc, inv)) add(c.status, c.title, c.detail, c.action);
   if (!crt) { const c = evaluateIncoterm(incoterms[0] ?? null, null, rules); add(c.status, `Matriz Incoterms 2020 — ${c.title}`, c.detail, c.action); }
-  const divs = findings.filter((f) => f.s === "div").length, warns = findings.filter((f) => f.s === "warn").length;
+  const divs = findings.filter((f) => f.s === "div").length + micChecks.filter((c) => c.status === "div").length, warns = findings.filter((f) => f.s === "warn").length + micChecks.filter((c) => c.status === "warn").length;
   const overall: St = divs ? "div" : warns ? "warn" : "ok";
 
   const title = [inv[0]?.exporter ?? crt?.exporter, inv[0]?.importer ?? crt?.importer].filter(Boolean).join(" / ") || "Conferência dos documentos enviados";
@@ -302,6 +302,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
         const suggestion = suggestions[c.campo];
         return { ...c, atual: c.valor, sugerido: c.status === "ok" ? c.valor : suggestion?.value ?? "—", motivo: [c.nota, suggestion?.note].filter(Boolean).join(" ") };
       })} />}
+      {mode === "audit" && (flow === "import" || micDoc) && <MicMirrorPanel checks={micChecks} hasMic={!!micDoc} hasCrt={!!crt} />}
       {mode === "audit" && (crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
       <MatrixPanel rows={matrix} />
@@ -491,5 +492,29 @@ function CrtFieldsAudit({ cards }: { cards: AuditCard[] }) {
         )}
       </div>
     </section>
+  );
+}
+
+function MicMirrorPanel({ checks, hasMic, hasCrt }: { checks: ReturnType<typeof crossCrtMic>; hasMic: boolean; hasCrt: boolean }) {
+  const s: St = checks.some((c) => c.status === "div") ? "div" : checks.some((c) => c.status === "warn") ? "warn" : "ok";
+  const ok = checks.filter((c) => c.status === "ok").length;
+  return (
+    <div className="mt-6 overflow-hidden rounded-lg border bg-card" data-testid="mic-mirror">
+      <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3"><ShieldCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Espelhamento Final: CRT x MIC / MIC-DTA</h3>{checks.length > 0 && <span className="ml-auto"><Badge s={s}>{s === "ok" ? "Espelhado" : s === "div" ? "Divergente" : "Atenção"}</Badge></span>}</div>
+      {!hasMic || !hasCrt ? (
+        <p className="px-5 py-4 text-sm text-muted-foreground">{!hasMic ? "MIC / MIC-DTA não anexado. O espelhamento final será feito quando o MIC for enviado junto com o CRT." : "CRT não anexado. Envie o CRT para espelhar com o MIC / MIC-DTA."}</p>
+      ) : (
+        <div className="divide-y">
+          {checks.map((c) => (
+            <div key={c.title} className="px-5 py-3 text-sm">
+              <p className="flex flex-wrap items-center gap-2 font-semibold"><Badge s={c.status}>{c.status === "ok" ? "Conforme" : c.status === "div" ? "Divergente" : "Atenção"}</Badge>{c.title}</p>
+              <p className="mt-1 break-words text-muted-foreground">{c.detail}</p>
+              {c.status !== "ok" && <p className="mt-1"><span className="font-semibold text-primary">Ação:</span> {c.action}</p>}
+            </div>
+          ))}
+          <p className="px-5 py-2 text-xs text-muted-foreground">{ok} de {checks.length} item(ns) conforme(s).</p>
+        </div>
+      )}
+    </div>
   );
 }
