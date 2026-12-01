@@ -33,4 +33,4 @@
 - CRT copy values: src/lib/crt-suggestions.ts.
 
 - Import checks: src/lib/import-checks.ts.
-- CRT x MIC checks: only in MicMirrorPanel, still counted in the verdict.
+- / is a hub; /exportacao, /importacao render Workspace; /crt-mic is the standalone CRT x MIC page (MicMirrorPanel).

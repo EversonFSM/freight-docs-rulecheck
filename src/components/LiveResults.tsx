@@ -495,7 +495,7 @@ function CrtFieldsAudit({ cards }: { cards: AuditCard[] }) {
   );
 }
 
-function MicMirrorPanel({ checks, hasMic, hasCrt }: { checks: ReturnType<typeof crossCrtMic>; hasMic: boolean; hasCrt: boolean }) {
+export function MicMirrorPanel({ checks, hasMic, hasCrt }: { checks: ReturnType<typeof crossCrtMic>; hasMic: boolean; hasCrt: boolean }) {
   const s: St = checks.some((c) => c.status === "div") ? "div" : checks.some((c) => c.status === "warn") ? "warn" : "ok";
   const ok = checks.filter((c) => c.status === "ok").length;
   return (

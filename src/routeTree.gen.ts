@@ -10,11 +10,29 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CrtMicRouteImport } from './routes/crt-mic'
+import { Route as ExportacaoRouteImport } from './routes/exportacao'
+import { Route as ImportacaoRouteImport } from './routes/importacao'
 import { Route as ApiExtractRouteImport } from './routes/api/extract'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CrtMicRoute = CrtMicRouteImport.update({
+  id: '/crt-mic',
+  path: '/crt-mic',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExportacaoRoute = ExportacaoRouteImport.update({
+  id: '/exportacao',
+  path: '/exportacao',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImportacaoRoute = ImportacaoRouteImport.update({
+  id: '/importacao',
+  path: '/importacao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiExtractRoute = ApiExtractRouteImport.update({
@@ -25,27 +43,45 @@ const ApiExtractRoute = ApiExtractRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/crt-mic': typeof CrtMicRoute
+  '/exportacao': typeof ExportacaoRoute
+  '/importacao': typeof ImportacaoRoute
   '/api/extract': typeof ApiExtractRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/crt-mic': typeof CrtMicRoute
+  '/exportacao': typeof ExportacaoRoute
+  '/importacao': typeof ImportacaoRoute
   '/api/extract': typeof ApiExtractRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/crt-mic': typeof CrtMicRoute
+  '/exportacao': typeof ExportacaoRoute
+  '/importacao': typeof ImportacaoRoute
   '/api/extract': typeof ApiExtractRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/extract'
+  fullPaths: '/' | '/crt-mic' | '/exportacao' | '/importacao' | '/api/extract'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/extract'
-  id: '__root__' | '/' | '/api/extract'
+  to: '/' | '/crt-mic' | '/exportacao' | '/importacao' | '/api/extract'
+  id:
+    | '__root__'
+    | '/'
+    | '/crt-mic'
+    | '/exportacao'
+    | '/importacao'
+    | '/api/extract'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CrtMicRoute: typeof CrtMicRoute
+  ExportacaoRoute: typeof ExportacaoRoute
+  ImportacaoRoute: typeof ImportacaoRoute
   ApiExtractRoute: typeof ApiExtractRoute
 }
 
@@ -56,6 +92,27 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/crt-mic': {
+      id: '/crt-mic'
+      path: '/crt-mic'
+      fullPath: '/crt-mic'
+      preLoaderRoute: typeof CrtMicRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/exportacao': {
+      id: '/exportacao'
+      path: '/exportacao'
+      fullPath: '/exportacao'
+      preLoaderRoute: typeof ExportacaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/importacao': {
+      id: '/importacao'
+      path: '/importacao'
+      fullPath: '/importacao'
+      preLoaderRoute: typeof ImportacaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/extract': {
@@ -70,6 +127,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CrtMicRoute: CrtMicRoute,
+  ExportacaoRoute: ExportacaoRoute,
+  ImportacaoRoute: ImportacaoRoute,
   ApiExtractRoute: ApiExtractRoute,
 }
 export const routeTree = rootRouteImport
