@@ -278,20 +278,13 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
       })()}
 
       {mode === "draft" && <CrtDraftPanel fields={crtDraft} title={title} hasCrt={false} />}
-      {mode === "audit" && coverage.length > 0 && (
-        <section className="mb-4 rounded-lg border bg-card">
-          <div className="flex items-center gap-2 border-b px-5 py-3"><ShieldCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Cobertura dos 24 campos do CRT</h3></div>
-          <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
-            {coverage.map((c) => (
-              <div key={c.campo} className="min-w-0 rounded-md border p-3">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"><p className="min-w-0 text-xs font-semibold">Campo {c.campo} · {c.nome}</p><Badge s={c.status}>{c.status === "ok" ? "Conforme" : c.status === "div" ? "Divergente" : "Atenção"}</Badge></div>
-                <p className="mt-1 break-words text-sm">{c.valor}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{c.nota}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {mode === "audit" && coverage.length > 0 && <CrtFieldsAudit cards={coverage.map((c) => {
+        const f = fields.find((x) => x.campo === c.campo);
+        if (f && f.status !== "ok") return { ...c, atual: f.atual, sugerido: f.sugerido, motivo: f.motivo };
+        const party = c.campo === 1 ? inv.find((i) => i.exporter)?.exporter : c.campo === 4 ? inv.find((i) => i.importer)?.importer : null;
+        const sugerido = c.status === "ok" ? c.valor : party ?? (c.valor === "Não informado" ? `Preencher o Campo ${c.campo} (${c.nome}) com o dado dos documentos da carga.` : c.valor);
+        return { ...c, atual: c.valor, sugerido, motivo: c.nota };
+      })} />}
       {mode === "audit" && (crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
       <MatrixPanel rows={matrix} />
@@ -433,5 +426,52 @@ function CrtDraftPanel({ fields, title, hasCrt }: { fields: CrtDraftField[]; tit
         ))}
       </div>
     </details>
+  );
+}
+
+type AuditCard = { campo: number; nome: string; status: "ok" | "warn" | "div"; atual: string; sugerido: string; motivo: string };
+function CrtFieldsAudit({ cards }: { cards: AuditCard[] }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const [showOk, setShowOk] = useState(false);
+  const pending = cards.filter((c) => c.status !== "ok");
+  const ok = cards.filter((c) => c.status === "ok");
+  const label = (s: AuditCard["status"]) => (s === "ok" ? "Conforme" : s === "div" ? "Divergente" : "Atenção");
+  const chip = (s: AuditCard["status"]) => (s === "ok" ? "border-success/40 bg-success/10 text-success" : s === "div" ? "border-destructive/50 bg-destructive/10 text-destructive" : "border-warning/50 bg-warning/10 text-warning");
+  const pick = (c: AuditCard) => {
+    setPicked(c.campo);
+    if (c.status === "ok") setShowOk(true);
+    requestAnimationFrame(() => document.getElementById(`crt-campo-${c.campo}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  };
+  const Card = ({ c }: { c: AuditCard }) => (
+    <div id={`crt-campo-${c.campo}`} className={`min-w-0 rounded-md border p-4 ${picked === c.campo ? "ring-2 ring-primary" : ""}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <p className="min-w-0 text-sm font-semibold">Campo {c.campo} · {c.nome}</p><Badge s={c.status}>{label(c.status)}</Badge>
+      </div>
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        <div className="min-w-0 rounded-md border bg-muted/40 p-3 text-sm"><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">No CRT atual</div><p className="whitespace-pre-wrap break-words">{c.atual}</p></div>
+        <div className="min-w-0 rounded-md border border-success/30 bg-success/5 p-3 text-sm"><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Como deve constar no CRT</div><CopyValue value={c.sugerido} field={`CRT · Campo ${c.campo} · ${c.nome}`} className="font-medium" /></div>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{c.status === "ok" ? "Observação:" : "Apontamento:"}</span> {c.motivo}</p>
+    </div>
+  );
+  return (
+    <section className="mb-4 rounded-lg border bg-card" aria-label="Auditoria dos 24 campos do CRT">
+      <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3"><ShieldCheck className="h-4 w-4 text-primary" /><h3 className="font-bold">Auditoria dos 24 campos do CRT</h3><span className="ml-auto text-xs text-muted-foreground">{pending.length} a corrigir · {ok.length} conforme(s)</span></div>
+      <div className="flex flex-wrap gap-1.5 px-5 pt-4" role="list" aria-label="Régua dos campos do CRT">
+        {cards.map((c) => (
+          <button key={c.campo} type="button" role="listitem" onClick={() => pick(c)} title={`Campo ${c.campo} · ${c.nome} · ${label(c.status)}`} aria-label={`Campo ${c.campo}: ${label(c.status)}`} className={`no-print h-8 w-8 rounded border font-mono text-xs font-semibold transition hover:opacity-80 ${chip(c.status)} ${picked === c.campo ? "ring-2 ring-primary" : ""}`}>{c.campo}</button>
+        ))}
+      </div>
+      <div className="grid gap-3 p-4">
+        {pending.length === 0 && <p className="text-sm text-success">Todos os campos do CRT estão conformes.</p>}
+        {pending.map((c) => <Card key={c.campo} c={c} />)}
+        {ok.length > 0 && (
+          <div className="rounded-md border border-dashed">
+            <button type="button" onClick={() => setShowOk((v) => !v)} className="no-print flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-muted-foreground"><ChevronDown className={`h-4 w-4 transition ${showOk ? "rotate-180" : ""}`} />{showOk ? "Ocultar" : "Mostrar"} {ok.length} campo(s) conforme(s)</button>
+            {showOk && <div className="grid gap-3 p-3 pt-0">{ok.map((c) => <Card key={c.campo} c={c} />)}</div>}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
