@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { ReportHeader } from "@/components/ReportHeader";
 import { CopyValue } from "@/components/CopyValue";
 import { reconcileDangerousGoods } from "@/lib/dangerous-goods";
+import { checkDueValidity } from "@/lib/due-validity";
 import { reconcileNfLink, reconcileNfQuantity, reconcileNfDuplicates, nfLabel, type NfAttachmentCounts } from "@/lib/nfe-link";
 import { checkItemDescription } from "@/lib/item-descriptions";
 import { reconcilePackaging } from "@/lib/packaging";
@@ -177,6 +178,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   grp = "geral";
   add(sInc, "Incoterm", incoterms.length ? `Incoterms encontrados: ${incoterms.join(", ")}.` : "Incoterm não identificado.", sInc === "ok" ? "Nenhuma ação necessária." : "Uniformizar o Incoterm entre os documentos.");
   grp = "due";
+  const dueValidity = dueDoc ? checkDueValidity(dueDoc.issue_date) : null;
+  if (dueValidity) add(dueValidity.status, "Validade da DU-E (15 dias)", dueValidity.detail, dueValidity.action);
   if (dueDoc) add(nfQuantity.status, "Quantidade de NF-e anexadas x DU-E", nfQuantity.detail, nfQuantity.action);
   if (dueDoc) add(sLink, "Vínculo DU-E x NF-e (número e série)", nfLink.detail, sLink === "ok" ? "Nenhuma ação necessária." : sLink === "div" ? "Incluir na DU-E as NF-e não vinculadas ou conferir número/série." : "Enviar NF-e e DU-E com número e série legíveis.");
   if (dueDoc) {
@@ -208,6 +211,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     { l: "Deduções de frete/seguro", cons: `Invoice ${n(dueValue.invoiceDeductions, 2)} · CRT ${n(dueValue.crtDeductions, 2)}`, due: n(dueValue.actualDeductions, 2), s: dueDoc ? dueValue.deductions.status : "warn" },
     { l: "Peso líquido (kg)", cons: n(plNet, 3), due: n(dueDoc?.net_weight_kg, 3), s: dueDoc ? cmp(plNet, dueDoc.net_weight_kg) : "warn" },
     { l: "NF-e vinculadas", cons: `${nf.length} NF-e`, due: `${nfLink.found.length} de ${nfLink.found.length + nfLink.missing.length}`, s: sLink },
+    ...(dueValidity ? [{ l: "Validade da DU-E", cons: "—", due: dueValidity.expires ? `Até ${dueValidity.expires}${dueValidity.daysLeft! >= 0 ? ` · ${dueValidity.daysLeft} dia(s)` : " · vencida"}` : "Data não identificada", s: dueValidity.status }] : []),
     { l: "Quantidade de NF-e", cons: `${nfQuantity.attached} anexada(s)`, due: nfQuantity.listed == null ? "Não identificada" : `${nfQuantity.listed} listada(s)`, s: nfQuantity.status },
   ];
   // Matriz unificada: compara cada grandeza entre os documentos que a informam.
