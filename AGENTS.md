@@ -33,4 +33,4 @@
 - CRT copy values: src/lib/crt-suggestions.ts.
 
 - Import checks: src/lib/import-checks.ts.
-- / is a hub; /exportacao, /importacao render Workspace; /crt-mic is the standalone CRT x MIC page (MicMirrorPanel).
+- Routes: / hub, /exportacao + /importacao (Workspace), /crt-mic.
