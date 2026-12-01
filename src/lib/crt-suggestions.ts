@@ -1,0 +1,79 @@
+import type { ExtractedDoc, FileExtraction } from "./extraction-schema";
+import { cleanDescription } from "./crt-draft";
+import { compositionText, packageComposition } from "./packaging";
+import { normalizeCurrency, reconcileGoodsValue } from "./goods-value";
+
+export type FieldSuggestion = { value: string; note: string };
+const fmt = (v: number, digits = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const key = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const unique = (values: (string | null | undefined)[]) => [...new Map(values.filter((v): v is string => !!v?.trim()).map((v) => [key(v), v.trim()])).values()];
+const total = (docs: ExtractedDoc[], field: keyof ExtractedDoc) => docs.length && docs.every((d) => typeof d[field] === "number") ? docs.reduce((sum, d) => sum + Number(d[field]), 0) : null;
+
+/** Only explicit declarations; absence in a sibling document does not erase usable evidence. */
+export function hazardSuggestion(extractions: FileExtraction[]): FieldSuggestion {
+  const declarations = extractions.filter((e) => !e.cce).flatMap(({ data }) => [data, ...data.items]);
+  const pairs = new Map<string, Set<string>>();
+  let incomplete = false;
+  for (const d of declarations) {
+    const un = (d.un_number ?? "").trim().replace(/^(UN|ONU)\s*[:.-]?\s*/i, "");
+    const risk = (d.risk_class ?? "").trim().replace(/^(classe|class)\s*[:.-]?\s*/i, "").replace(",", ".");
+    if (!un && !risk) continue;
+    if (!/^\d{4}$/.test(un)) { incomplete = true; continue; }
+    const classes = pairs.get(un) ?? new Set<string>();
+    if (/^[1-9](\.[1-6])?$/.test(risk)) classes.add(risk);
+    else incomplete = true;
+    pairs.set(un, classes);
+  }
+  const conflict = [...pairs.values()].some((classes) => classes.size > 1);
+  const value = [...pairs].map(([un, classes]) => `ONU ${un}${classes.size === 1 ? ` · Classe de Risco ${[...classes][0]}` : ""}`).join("; ");
+  return { value, note: [conflict && "Classes de risco conflitantes: confirmar a classe correta antes de inserir no CRT.", incomplete && "Declaração incompleta ou classe inválida: confirmar o dado faltante, sem inferir.", !pairs.size && "Confirmar Número da ONU e Classe de Risco na documentação do produto; ausência não comprova carga não perigosa."].filter(Boolean).join(" ") };
+}
+
+/** Copy-ready values shared by coverage, rectification and draft; instructions live in note only. */
+export function buildCrtSuggestions({ crt, invoices, packings, nfs, extractions }: { crt: ExtractedDoc | null; invoices: ExtractedDoc[]; packings: ExtractedDoc[]; nfs: ExtractedDoc[]; extractions: FileExtraction[] }): Record<number, FieldSuggestion> {
+  const result: Record<number, FieldSuggestion> = {};
+  const docs = [...invoices, ...packings, ...nfs];
+  const put = (campo: number, value: string | null, note = "") => { result[campo] = { value: value || "—", note: note || (!value ? `Dado não localizado: confirmar a informação do Campo ${campo} antes de preencher.` : "") }; };
+  const agreed = (campo: number, values: (string | null | undefined)[], fallback?: string | null) => {
+    const choices = unique(values);
+    put(campo, choices.length === 1 ? choices[0] ?? null : choices.length ? null : fallback ?? null, choices.length > 1 ? `Dados conflitantes nos documentos: ${choices.join(" / ")}. Confirmar qual deve constar no CRT.` : "");
+  };
+  const direct: [number, keyof ExtractedDoc][] = [[1,"exporter"],[2,"doc_number"],[3,"carrier"],[4,"importer"],[5,"consignee"],[6,"notify_party"],[7,"issue_place"],[8,"pickup_place_date"],[9,"delivery_place_deadline"],[10,"successive_carriers"],[21,"sender_signature"],[23,"carrier_signature"],[24,"consignee_signature"]];
+  for (const [campo, field] of direct) {
+    // Invoice dates/numbers/signatures are not CRT dates/numbers/signatures.
+    const sources = campo === 1 ? [...invoices, ...nfs] : campo === 4 ? invoices : [2,7,21,23,24].includes(campo) ? [] : docs;
+    agreed(campo, sources.map((d) => typeof d[field] === "string" ? String(d[field]) : null), typeof crt?.[field] === "string" ? String(crt[field]) : null);
+  }
+  const volumes = total(packings, "volumes");
+  const composition = packageComposition(packings);
+  const packaging = Object.keys(composition).length ? compositionText(composition) : unique(packings.map((d) => d.packaging_description)).join("; ");
+  const itemDocs = invoices.some((d) => d.items.length) ? invoices : nfs.some((d) => d.items.length) ? nfs : packings;
+  const itemLines = unique(itemDocs.flatMap((d) => d.items.map((item) => [item.ncm && `NCM ${item.ncm}`, cleanDescription(item.description)].filter(Boolean).join(" — "))));
+  const hazard = hazardSuggestion(extractions);
+  put(11, [volumes != null ? `${fmt(volumes, 0)} volumes${packaging ? ` (${packaging})` : ""}` : packaging, ...itemLines, hazard.value].filter(Boolean).join("\n"), hazard.note);
+  const gross = total(packings, "gross_weight_kg"), net = total(packings, "net_weight_kg"), cbm = total(packings, "cbm");
+  put(12, [gross != null && `P.B. ${fmt(gross, 3)} kg`, net != null && `P.L. ${fmt(net, 3)} kg`].filter(Boolean).join(" · "), gross == null || net == null ? "Confirmar os pesos ausentes nos Packing Lists; o texto contém apenas os pesos extraídos." : "");
+  put(13, cbm != null ? `${fmt(cbm, 5)} m³` : null);
+  const money = (v: number | null | undefined, currency: string | null | undefined) => v != null && normalizeCurrency(currency) ? `${normalizeCurrency(currency)} ${fmt(v)}` : null;
+  const value = total(invoices, "total_value");
+  const currencies = unique(invoices.map((d) => normalizeCurrency(d.currency)));
+  const incoterms = unique(invoices.map((d) => d.incoterm));
+  const monetaryConflict = currencies.length > 1 || incoterms.length > 1;
+  const inc = incoterms.length === 1 ? incoterms[0] : null;
+  const cur = currencies.length === 1 ? currencies[0] : null;
+  const totalMoney = money(value, cur);
+  put(14, monetaryConflict || !totalMoney ? null : [inc, totalMoney].filter(Boolean).join(" "), monetaryConflict ? "Moedas ou Incoterms conflitantes nas Invoices: confirmar antes de preencher." : "");
+  const freight = total(invoices, "freight_value"), insurance = total(invoices, "insurance_value");
+  const deductions = invoices.reduce((s, d) => s + (d.freight_value ?? 0) + (d.insurance_value ?? 0), 0);
+  const expected16 = crt?.goods_value_declared != null ? reconcileGoodsValue({ invoiceTotal: value, invoiceFreight: freight ?? invoices.reduce((s, d) => s + (d.freight_value ?? 0), 0), invoiceInsurance: insurance ?? invoices.reduce((s, d) => s + (d.insurance_value ?? 0), 0), invoiceIncoterm: inc ?? null, campo14: crt.total_value, campo16: crt.goods_value_declared, campo16Incoterm: crt.goods_value_incoterm ?? null, currency: cur ?? "" }).expected : value == null ? null : value - deductions;
+  const netMoney = money(expected16, cur);
+  put(16, monetaryConflict || !netMoney ? null : [crt?.goods_value_incoterm ?? inc, netMoney].filter(Boolean).join(" "), monetaryConflict ? "Moedas ou Incoterms conflitantes nas Invoices: confirmar antes de preencher." : "");
+  put(15, [crt?.freight_payment === "collect" ? "Freight Collect" : crt?.freight_payment === "prepaid" ? "Freight Prepaid" : "", money(crt?.freight_total, crt?.freight_currency)].filter(Boolean).join(" · "));
+  put(17, unique([...(crt?.referenced_documents ?? []), ...invoices.map((d) => d.doc_number)]).join(", "));
+  const exits = unique(docs.map((d) => d.customs_exit)), borders = unique(docs.map((d) => d.customs_border));
+  put(18, exits.length > 1 || borders.length > 1 ? null : unique([exits[0] ?? crt?.customs_exit, borders[0] ?? crt?.customs_border]).join(" / "), exits.length > 1 || borders.length > 1 ? "Aduanas conflitantes nos documentos: confirmar o ponto correto." : "");
+  put(19, money(crt?.freight_external, crt?.freight_currency));
+  put(20, crt?.cod_value != null ? fmt(crt.cod_value) : null);
+  put(22, [...(crt?.freight_legs ?? []).map((leg) => [leg.description, money(leg.value, crt?.freight_currency)].filter(Boolean).join(": ")), crt?.itinerary].filter(Boolean).join("\n"), crt?.freight_legs.some((leg) => leg.value == null) ? "Confirmar valores dos trechos incompletos com o transportador; nenhum valor foi estimado." : "");
+  return result;
+}

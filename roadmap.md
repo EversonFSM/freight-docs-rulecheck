@@ -1,3 +1,4 @@
+- [x] Padronizar sugestões assertivas dos campos do CRT, preservar ONU/risco explícitos e separar orientações no Apontamento; 171 testes passaram e cópias individuais/da minuta foram verificadas com leituras simuladas no computador e no celular.
 - [x] Adicionar exportação nativa e identificação do laudo nos resultados reais e de demonstração.
 - [x] Preparar impressão A4 e verificar PDF da demonstração, exportação do estado real com falha de extração e teste existente.
 - [ ] Verificar laudo com documentos comerciais reais: aguardando envio de Invoice, CRT e DU-E pelo usuário; extração de VMCV/VMLE confirmada com XML fictício.

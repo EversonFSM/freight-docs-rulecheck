@@ -1,3 +1,4 @@
+import { buildCrtSuggestions } from "@/lib/crt-suggestions";
 import { buildCrtCoverage } from "@/lib/crt-fields";
 import { cceRegistered } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
@@ -137,12 +138,13 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   // Guia de retificação
   const allNfs = [...nfLink.found, ...nfLink.missing];
   const dueFields: CrtField[] = dueDoc ? [
-    { campo: 1, label: "DU-E — VMCV", nome: "Valor na condição de venda", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmcv, 2)}`, sugerido: dueValue.vmcv.expected == null ? "Confirmar total da Invoice" : `${currency} ${n(dueValue.vmcv.expected, 2)}`, motivo: dueValue.vmcv.detail, status: sValDue },
-    { campo: 4, label: "DU-E — VMLE", nome: "Valor no local de embarque", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmle, 2)}`, sugerido: dueValue.invoiceNet == null ? "Confirmar valor líquido da Invoice" : `${currency} ${n(dueValue.invoiceNet, 2)}`, motivo: dueValue.vmle.detail, status: dueValue.vmle.status },
-    { campo: 2, label: "DU-E", nome: "Vínculo de NF-e (número e série)", atual: nfLink.found.length ? nfLink.found.map(nfLabel).join(", ") : "Nenhuma NF-e enviada vinculada", sugerido: allNfs.length ? allNfs.map(nfLabel).join(", ") : "Informar as NF-e da exportação", motivo: nfLink.detail, status: sLink },
+    { campo: 1, label: "DU-E — VMCV", nome: "Valor na condição de venda", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmcv, 2)}`, sugerido: dueValue.vmcv.expected == null ? "—" : `${currency} ${n(dueValue.vmcv.expected, 2)}`, motivo: dueValue.vmcv.detail, status: sValDue },
+    { campo: 4, label: "DU-E — VMLE", nome: "Valor no local de embarque", atual: `${dueDoc.currency ?? currency} ${n(dueDoc.vmle, 2)}`, sugerido: dueValue.invoiceNet == null ? "—" : `${currency} ${n(dueValue.invoiceNet, 2)}`, motivo: dueValue.vmle.detail, status: dueValue.vmle.status },
+    { campo: 2, label: "DU-E", nome: "Vínculo de NF-e (número e série)", atual: nfLink.found.length ? nfLink.found.map(nfLabel).join(", ") : "Nenhuma NF-e enviada vinculada", sugerido: allNfs.length ? allNfs.map(nfLabel).join(", ") : "—", motivo: nfLink.detail, status: sLink },
     { campo: 3, label: "DU-E", nome: "Peso Líquido (kg)", atual: `P.L. ${n(dueDoc.net_weight_kg, 3)} kg`, sugerido: `P.L. ${n(plNet, 3)} kg`, motivo: "Peso líquido da DU-E diverge da soma dos Packing Lists.", status: cmp(plNet, dueDoc.net_weight_kg) },
   ] : [];
-  const fields: CrtField[] = crt ? [
+  const suggestions = buildCrtSuggestions({ crt, invoices: inv, packings: pl, nfs: nf, extractions });
+  const rawFields: CrtField[] = crt ? [
     { campo: 3, nome: "Transportador", atual: crt.carrier ?? "—", sugerido: sCarrier === "ok" ? crt.carrier ?? "—" : `Validar entre ${[crt.carrier, ...plCarriers].filter(Boolean).join(" e ")}`, motivo: "Transportadora do CRT difere da indicada nos romaneios.", status: sCarrier },
     { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes (${pack.crText}) — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}${items.filter((i) => i.descCheck?.crt).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descCheck!.crt}`).join("")}`, sugerido: `${n(plVol)} volumes (${pack.suggested}) — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}${items.filter((i) => i.descCheck?.commercial).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descDiv ? i.descCheck!.commercial : i.descCheck!.crt}`).join("")}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${sPack !== "ok" ? pack.detail + " " : ""}${hazards.status !== "ok" ? hazards.detail : ""}${items.filter((i) => i.descDiv).map((i) => ` Descrição da mercadoria (NCM ${i.ncm}) no CRT "${i.descCheck!.crt}" diverge da ${i.descCheck!.source === "invoice" ? "Invoice" : "NF-e"} "${i.descCheck!.commercial}".`).join("")}`, status: worst([sVol, sPack, hazards.status, items.some((i) => i.descDiv) ? "div" : "ok", items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
     { campo: 12, nome: "Peso Bruto e Peso Líquido (kg)", atual: `P.B. ${n(crt.gross_weight_kg, 3)} kg · P.L. ${n(crt.net_weight_kg, 3)} kg`, sugerido: `P.B. ${n(plGross, 3)} kg · P.L. ${n(plNet, 3)} kg`, motivo: "Pesos divergem da soma dos Packing Lists.", status: worst([sGross, sNet]) },
@@ -154,6 +156,12 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn", lbl: TO_CONFIRM_LABEL },
     { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: frSuggested, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" ") || fr.toConfirm.join(" "), status: sFreight, lbl: sFreight === "warn" ? TO_CONFIRM_LABEL : undefined },
   ] : [];
+  const fields: CrtField[] = rawFields.map((f) => {
+    const suggestion = suggestions[f.campo];
+    const payment = f.campo === 15 && incCheck.expected !== "—" && !incCheck.expected.startsWith("Exclusivo") ? incCheck.expected : null;
+    const suggestedValue = payment ? [payment, crt?.freight_total != null ? `${normalizeCurrency(fCur) ?? fCur} ${n(crt.freight_total, 2)}`.trim() : ""].filter(Boolean).join(" · ") : suggestion?.value;
+    return suggestion ? { ...f, sugerido: suggestedValue ?? "—", motivo: [f.motivo, suggestion.note, f.campo === 11 && hazards.status !== "ok" ? hazards.action : ""].filter(Boolean).join(" ") } : f;
+  });
   const coverage = crt ? buildCrtCoverage(crt, inv, Object.fromEntries(fields.map((f) => [f.campo, f.status]))) : [];
 
 
@@ -240,7 +248,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   ];
   const exceptions = findings.filter((f) => f.s !== "ok").sort((x, y) => (x.s === y.s ? 0 : x.s === "div" ? -1 : 1));
   const conformes = findings.filter((f) => f.s === "ok");
-  const crtDraft = buildCrtDraft({ invoices: inv, packings: pl, nfs: nf });
+  const draftSuggestions = buildCrtSuggestions({ crt: null, invoices: inv, packings: pl, nfs: nf, extractions });
+  const crtDraft = buildCrtDraft({ invoices: inv, packings: pl, nfs: nf }).map((f) => ({ ...f, valor: f.campo === 11 && f.status === "ok" ? [f.valor, draftSuggestions[11]?.value.split("\n").filter((line) => line.startsWith("ONU ")).join("\n")].filter(Boolean).join("\n") : draftSuggestions[f.campo]?.value ?? "—", apontamento: draftSuggestions[f.campo]?.note ?? "" }));
   const TH = "px-4 py-2.5";
 
   return (
@@ -285,9 +294,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
       {mode === "audit" && coverage.length > 0 && <CrtFieldsAudit cards={coverage.map((c) => {
         const f = fields.find((x) => x.campo === c.campo);
         if (f && f.status !== "ok") return { ...c, atual: f.atual, sugerido: f.sugerido, motivo: f.motivo };
-        const party = c.campo === 1 ? inv.find((i) => i.exporter)?.exporter : c.campo === 4 ? inv.find((i) => i.importer)?.importer : null;
-        const sugerido = c.status === "ok" ? c.valor : party ?? (c.valor === "Não informado" ? `Preencher o Campo ${c.campo} (${c.nome}) com o dado dos documentos da carga.` : c.valor);
-        return { ...c, atual: c.valor, sugerido, motivo: c.nota };
+        const suggestion = suggestions[c.campo];
+        return { ...c, atual: c.valor, sugerido: c.status === "ok" ? c.valor : suggestion?.value ?? "—", motivo: [c.nota, suggestion?.note].filter(Boolean).join(" ") };
       })} />}
       {mode === "audit" && (crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
@@ -374,7 +382,7 @@ function RectGuide({ crtNumber, dueNumber, title, fields, dueFields }: { crtNumb
               <div className="mt-1 text-xs text-muted-foreground">{f.nome}</div><div className="mt-2"><Badge s={f.status}>{f.status === "warn" ? f.lbl : undefined}</Badge></div>
             </div>
             <div className={`rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-destructive/30 bg-destructive/5"}`}><div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{doc === "due" ? "Valor atual na DU-E" : "Valor atual no CRT"}</div><span className={f.status === "ok" ? "" : "font-medium text-destructive"}>{f.atual}</span></div>
-            <div className={`min-w-0 rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-success/30 bg-success/5"}`}><CopyValue value={f.sugerido} field={`${doc === "due" ? "DU-E" : "CRT"} · Campo ${f.campo} · ${f.nome}`} className={f.status === "ok" ? "" : "font-medium text-success"} />{f.status !== "ok" && <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">{f.motivo}</p>}</div>
+            <div className={`min-w-0 rounded-md border p-3 text-sm ${f.status === "ok" ? "bg-muted/50" : "border-success/30 bg-success/5"}`}><CopyValue value={f.sugerido} field={`${doc === "due" ? "DU-E" : "CRT"} · Campo ${f.campo} · ${f.nome}`} className={f.status === "ok" ? "" : "font-medium text-success"} />{f.status !== "ok" && <p className="mt-2 border-t pt-2 text-xs text-muted-foreground"><strong>Apontamento:</strong> {f.motivo}</p>}</div>
           </div>
         ))}
             </div>
@@ -404,7 +412,7 @@ function MatrixPanel({ rows }: { rows: MatrixRow[] }) {
   );
 }
 
-function CrtDraftPanel({ fields, title, hasCrt }: { fields: CrtDraftField[]; title: string; hasCrt: boolean }) {
+function CrtDraftPanel({ fields, title, hasCrt }: { fields: (CrtDraftField & { apontamento?: string })[]; title: string; hasCrt: boolean }) {
   const [copied, setCopied] = useState(false);
   const text = crtDraftText(fields, title);
   const todo = fields.filter((f) => f.status !== "ok").length;
@@ -426,6 +434,7 @@ function CrtDraftPanel({ fields, title, hasCrt }: { fields: CrtDraftField[]; tit
             <div className="flex items-start justify-between gap-2"><span className="text-xs font-semibold text-muted-foreground">Campo {f.campo} · {f.nome}</span>{f.status !== "ok" && <Badge s="warn">A completar</Badge>}</div>
             <CopyValue value={f.valor} field={`Draft · Campo ${f.campo} · ${f.nome}`} className="font-medium" />
             <div className="mt-1 text-[11px] text-muted-foreground">Fonte: {f.fonte}</div>
+            {f.apontamento && <p className="mt-2 text-xs text-muted-foreground"><strong>Apontamento:</strong> {f.apontamento}</p>}
           </div>
         ))}
       </div>
