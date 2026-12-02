@@ -25,11 +25,11 @@
 - CC-e (NF-e event 110110) is recognized and read locally in the browser by the pure module src/lib/cce.ts before any AI call; CC-e files (XML or PDF via cce_*) are shown separately, never audited as NF-e; applyCce corrects NF-e for checks, keeping originals.
 - Commercial description check (CRT Campo 11 x Invoice/NF-e per NCM) lives in the browser-safe pure module src/lib/item-descriptions.ts; accents/case/spacing never count as divergence.
 - The CRT draft (src/lib/crt-draft.ts) is built only from Invoice/Packing List/NF-e data and never invents freight values; CRT and DU-E uploads are optional, and the live report shows a unified matrix and exceptions first with details collapsed.
-- Extraction prompts are per document type (PROMPTS in api/extract.ts) over one shared json_schema.
-- CRT PDFs are trimmed in memory to page 1 (src/lib/pdf-pages.ts, pdf-lib) before extraction: the 5 vias are identical copies, so only one is read.
+- Per-type PROMPTS (api/extract.ts), one shared json_schema.
+- CRT PDFs trimmed in memory to page 1 (pdf-pages.ts): 5 identical vias.
 - normalizeCurrency (goods-value.ts): DOL/US$/U$S/USD → USD, R$ → BRL; NF-e BRL is fiscal, not commercial.
 - CopyValue is shared by draft and rectification cards; it copies only the displayed field value, excluding headings and justifications, so pasted text stays consistent.
-- VMCV/VMLE may sit in CRT Campo 14 or 16 (either matches); Campo 14 − Campo 16 must equal CRT freight + insurance (goods-value.ts).
+- VMCV/VMLE match CRT Campo 14 or 16; C14−C16 = CRT freight+insurance.
 - DU-E 15-day validity: pure module src/lib/due-validity.ts.
 - CRT copy values: src/lib/crt-suggestions.ts.
 
