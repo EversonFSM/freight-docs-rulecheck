@@ -51,3 +51,10 @@ describe("Campo 14 com Incoterm líquido", () => {
   it("FCA igual à Invoice CIP menos frete e seguro é conforme", () => expect(checkCampo14(b).status).toBe("ok"));
   it("CIP com valor líquido é divergente", () => expect(checkCampo14({ ...b, campo14Incoterm: "CIP" }).status).toBe("div"));
 });
+
+import { incotermAgreement } from "@/lib/goods-value";
+describe("Incoterm FCA no Campo 14 x CIP na Invoice", () => {
+  it("compatível quando a memória de cálculo confere", () => expect(incotermAgreement(["CIP", "FCA"], "FCA", true)).toBe("ok"));
+  it("divergente quando o cálculo não confere", () => expect(incotermAgreement(["CIP", "FCA"], "FCA", false)).toBe("div"));
+  it("outro Incoterm diferente continua divergente", () => expect(incotermAgreement(["CIP", "FCA", "DAP"], "FCA", true)).toBe("div"));
+});

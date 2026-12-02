@@ -2,7 +2,7 @@ import type { ExtractedDoc, FileExtraction } from "./extraction-schema";
 import { cleanDescription } from "./crt-draft";
 import { compositionText, packageComposition } from "./packaging";
 import { distinctParties } from "./party-names";
-import { normalizeCurrency, reconcileGoodsValue } from "./goods-value";
+import { checkCampo14, normalizeCurrency, reconcileGoodsValue } from "./goods-value";
 
 export type FieldSuggestion = { value: string; note: string };
 const fmt = (v: number, digits = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -64,8 +64,11 @@ export function buildCrtSuggestions({ crt, invoices, packings, nfs, extractions 
   const inc = incoterms.length === 1 ? incoterms[0] : null;
   const cur = currencies.length === 1 ? currencies[0] : null;
   const totalMoney = money(value, cur);
-  put(14, monetaryConflict || !totalMoney ? null : [inc, totalMoney].filter(Boolean).join(" "), monetaryConflict ? "Moedas ou Incoterms conflitantes nas Invoices: confirmar antes de preencher." : "");
   const freight = total(invoices, "freight_value"), insurance = total(invoices, "insurance_value");
+  // FCA/FOB no Campo 14 é compatível com Invoice CIP quando o valor = total − frete − seguro.
+  const c14 = !monetaryConflict && crt ? checkCampo14({ invoiceTotal: value, invoiceFreight: freight, invoiceInsurance: insurance, campo14: crt.total_value ?? null, campo14Incoterm: crt.incoterm ?? null }) : null;
+  const c14Value = c14?.net ? [crt?.incoterm?.toUpperCase().trim(), money(c14.expected, cur)].filter(Boolean).join(" ") : [inc, totalMoney].filter(Boolean).join(" ");
+  put(14, monetaryConflict || !totalMoney ? null : c14Value, monetaryConflict ? "Moedas ou Incoterms conflitantes nas Invoices: confirmar antes de preencher." : "");
   const deductions = invoices.reduce((s, d) => s + (d.freight_value ?? 0) + (d.insurance_value ?? 0), 0);
   const expected16 = crt?.goods_value_declared != null ? reconcileGoodsValue({ invoiceTotal: value, invoiceFreight: freight ?? invoices.reduce((s, d) => s + (d.freight_value ?? 0), 0), invoiceInsurance: insurance ?? invoices.reduce((s, d) => s + (d.insurance_value ?? 0), 0), invoiceIncoterm: inc ?? null, campo14: crt.total_value, campo16: crt.goods_value_declared, campo16Incoterm: crt.goods_value_incoterm ?? null, currency: cur ?? "" }).expected : value == null ? null : value - deductions;
   const netMoney = money(expected16, cur);

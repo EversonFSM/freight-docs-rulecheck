@@ -1,4 +1,4 @@
-import { checkCampo14 } from "@/lib/goods-value";
+import { checkCampo14, incotermAgreement } from "@/lib/goods-value";
 import { buildCrtSuggestions } from "@/lib/crt-suggestions";
 import { buildCrtCoverage } from "@/lib/crt-fields";
 import { cceRegistered, cceCorrections, linkCce, applyCce } from "@/lib/cce";
@@ -94,7 +94,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     campo16Currency: crt?.goods_value_currency ?? null, crtCurrency: crt?.freight_currency ?? crt?.currency ?? null,
   });
   const sValDue = dueValue.vmcv.status;
-  const sInc: St = incoterms.length === 0 ? "warn" : incoterms.length === 1 ? "ok" : "div";
+  const sInc: St = incotermAgreement(incoterms, crt?.incoterm, c14.net);
 
   const nfLink = reconcileNfLink(nf, due);
   const nfQuantity = reconcileNfQuantity(extractions, submittedCounts);

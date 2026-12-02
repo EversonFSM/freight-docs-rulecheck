@@ -201,3 +201,13 @@ export function checkCampo14(i: { invoiceTotal: number | null; invoiceFreight: n
   }
   return { status: "div", expected: i.invoiceTotal, net: false };
 }
+
+// Concordância de Incoterms: o Incoterm líquido do Campo 14 (ex.: FCA) não diverge da Invoice CIP
+// quando a memória de cálculo confere (Campo 14 = Invoice − frete − seguro).
+export function incotermAgreement(all: (string | null | undefined)[], crtIncoterm: string | null | undefined, campo14Net: boolean): GvStatus {
+  const norm = (t: string | null | undefined) => t?.toUpperCase().trim() || null;
+  const crtInc = norm(crtIncoterm);
+  const set = new Set(all.map(norm).filter((t): t is string => !!t && !(campo14Net && t === crtInc)));
+  if (campo14Net && set.size === 0 && crtInc) return "ok";
+  return set.size === 0 ? "warn" : set.size === 1 ? "ok" : "div";
+}
