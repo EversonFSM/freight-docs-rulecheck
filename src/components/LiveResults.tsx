@@ -1,6 +1,6 @@
 import { buildCrtSuggestions } from "@/lib/crt-suggestions";
 import { buildCrtCoverage } from "@/lib/crt-fields";
-import { cceRegistered, cceCorrections, linkCce } from "@/lib/cce";
+import { cceRegistered, cceCorrections, linkCce, applyCce } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
 import {
@@ -50,7 +50,10 @@ type CrtField = { campo: number; label?: string; nome: string; atual: string; su
 export function LiveResults({ extractions, errors, onReset, submittedCounts, mode = "audit", flow = "export" }: { extractions: FileExtraction[]; errors: string[]; onReset: () => void; submittedCounts?: NfAttachmentCounts; mode?: "draft" | "audit"; flow?: "export" | "import" }) {
   const rules = useIncotermRules();
   const nfDuplicates = reconcileNfDuplicates(extractions);
-  const by = (k: DocKey) => k === "nf" ? nfDuplicates.unique : extractions.filter((e) => e.docType === k && !e.cce).map((e) => e.data);
+  const cceEvents = extractions.filter((e) => e.cce).map((e) => e.cce!);
+  const nfCorrected = nfDuplicates.unique.map((d) => applyCce(d, cceEvents));
+  const cceTrace = nfCorrected.flatMap((r) => r.changes.map((c) => ({ ...c, nf: `NF ${r.doc.doc_number ?? "—"}` })));
+  const by = (k: DocKey) => k === "nf" ? nfCorrected.map((r) => r.doc) : extractions.filter((e) => e.docType === k && !e.cce).map((e) => e.data);
   const cces = extractions.filter((e) => e.cce).map((e) => ({ file: e.fileName, ev: e.cce! }));
   const inv = by("invoice"), pl = by("packing"), crtDocs = by("crt"), nf = by("nf"), due = by("due");
   const crt = crtDocs[0] ?? null;
@@ -328,6 +331,12 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
       {cces.length > 0 && (
         <div className="mt-6 overflow-hidden rounded-lg border bg-card">
           <div className="flex items-center gap-2 border-b px-5 py-3"><FileEdit className="h-4 w-4 text-primary" /><h3 className="font-bold">Cartas de Correção (CC-e)</h3><span className="ml-auto font-mono text-xs text-muted-foreground">{cces.length} evento(s) 110110</span></div>
+          {cceTrace.length > 0 && (
+            <div className="border-b bg-muted/30 px-5 py-3 text-sm">
+              <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Aplicado nas conferências (original mantido)</p>
+              <ul className="space-y-0.5">{cceTrace.map((c, i) => <li key={i} className="break-words">{c.nf} · {c.field}: <span className="text-muted-foreground line-through">{c.original ?? "não informado"}</span> → <strong>{c.corrected}</strong> <span className="text-xs text-muted-foreground">(CC-e nº {c.sequence ?? "—"})</span></li>)}</ul>
+            </div>
+          )}
           <div className="divide-y">
             {cces.map(({ file, ev }) => (
               <div key={file + ev.sequence} className="space-y-1 px-5 py-4 text-sm break-words">

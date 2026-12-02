@@ -84,8 +84,8 @@ export function cceCorrections(text: string): CceCorrection[] {
   }
   if (out.length) return out;
   // "Campo: valor" segments, or "Campo correto é valor".
-  for (const seg of t.split(/;|\.\s+|\s+e\s+(?=[a-zà-ú\s]{3,30}(?::|\s+corret))/i)) {
-    const m = seg.match(/^\s*([^:]{2,50}?)\s*(?::|\s+corret[oa]s?\s*(?:[ée]|:)?|\s+passa\s+a\s+ser)\s*(.+)$/i);
+  for (const seg of t.split(/;|\s+&\s+|\.\s+|\s+e\s+(?=[a-zà-ú\s]{3,30}(?::|\s+corret))/i)) {
+    const m = seg.match(/^\s*([^:]{2,50}?)\s*(?::|\s+corret[oa]s?\s*(?:[ée]|:)?|\s+passa\s+a\s+ser|\s+(?=\d))\s*(.+)$/i);
     const field = m ? fieldOf(m[1] ?? "") : null;
     if (m && field) out.push({ field, value: (m[2] ?? "").replace(/^(?:[ée]|:)\s*/i, "").replace(/[.;]+$/, "").trim() });
   }
@@ -99,4 +99,23 @@ export function linkCce(e: CceEvent, nfDocs: { doc_number: string | null; nfe_se
   const hit = nfDocs.find((d) => n(d.doc_number) === e.nfNumber && (!e.nfSeries || n(d.nfe_series) === e.nfSeries));
   const label = `NF ${e.nfNumber}${e.nfSeries ? ` (Série ${e.nfSeries})` : ""}`;
   return hit ? { status: "ok", detail: `Correção aplicada à ${label} anexada.` } : { status: nfDocs.length ? "div" : "warn", detail: `${label} não está entre as NF-e anexadas; anexe a nota corrigida.` };
+}
+
+export type CceChange = { field: string; key: "net_weight_kg" | "gross_weight_kg" | "volumes" | "carrier" | "vehicle_plate"; original: string | number | null; corrected: string | number; sequence: number | null };
+const KEYS: Record<string, CceChange["key"]> = { "Peso líquido": "net_weight_kg", "Peso bruto": "gross_weight_kg", Volumes: "volumes", Transportadora: "carrier", "Placa do veículo": "vehicle_plate" };
+const brNum = (s: string) => { const m = s.match(/\d[\d.,]*/); if (!m) return null; let t = m[0]; if (/,\d{1,3}$/.test(t)) t = t.replace(/\./g, "").replace(",", "."); else if (/\.\d{3}(\.|$)/.test(t)) t = t.replace(/\./g, ""); else t = t.replace(/,/g, ""); const n = Number(t); return Number.isFinite(n) ? n : null; };
+
+/** Applies CC-e corrections (by sequence order) to the linked NF-e; returns a corrected copy and the trace, original kept. */
+export function applyCce<T extends { doc_number: string | null; nfe_series?: string | null; net_weight_kg: number | null; gross_weight_kg: number | null; volumes: number | null; carrier: string | null; vehicle_plate: string | null }>(doc: T, events: CceEvent[]): { doc: T; changes: CceChange[] } {
+  const out = { ...doc }; const changes: CceChange[] = [];
+  const linked = events.filter((e) => linkCce(e, [doc]).status === "ok").sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+  for (const e of linked) for (const c of cceCorrections(e.correction)) {
+    const key = KEYS[c.field]; if (!key) continue;
+    const numeric = key !== "carrier" && key !== "vehicle_plate";
+    const v = numeric ? brNum(c.value) : c.value.trim();
+    if (v === null || v === "") continue;
+    changes.push({ field: c.field, key, original: doc[key], corrected: v, sequence: e.sequence });
+    (out as Record<string, unknown>)[key] = v;
+  }
+  return { doc: out, changes };
 }

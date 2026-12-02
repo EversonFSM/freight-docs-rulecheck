@@ -47,3 +47,18 @@ describe("CC-e: campos corrigidos e vínculo", () => {
     expect(cceFromExtraction({ doc_number: "1", issue_date: null, nfe_access_keys: [], cce_correction: null })).toBeNull();
   });
 });
+
+import { applyCce } from "@/lib/cce";
+describe("CC-e aplicada à NF-e", () => {
+  const nf = { doc_number: "123456", nfe_series: "1", net_weight_kg: 1000, gross_weight_kg: 1100, volumes: 20, carrier: "A", vehicle_plate: null };
+  it("usa o valor corrigido e mantém o original no rastreio", () => {
+    const r = applyCce(nf, [parseCce(xml)!]);
+    expect(r.doc.net_weight_kg).toBe(1200);
+    expect(r.doc.volumes).toBe(24);
+    expect(nf.net_weight_kg).toBe(1000);
+    expect(r.changes[0]).toMatchObject({ field: "Peso líquido", original: 1000, corrected: 1200, sequence: 2 });
+  });
+  it("CC-e de outra nota não altera", () => {
+    expect(applyCce({ ...nf, doc_number: "999" }, [parseCce(xml)!]).changes).toHaveLength(0);
+  });
+});
