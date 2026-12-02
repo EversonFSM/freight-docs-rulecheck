@@ -145,3 +145,16 @@ describe("Normalização de moeda", () => {
     expect(currencyAgreement(["USD", "EUR"])).toBe("div");
   });
 });
+describe("VMCV/VMLE nos Campos 14 ou 16", () => {
+  it("reconhece VMLE no Campo 14 e VMCV no Campo 16", () => {
+    const r = reconcileDueValues({ ...base, campo14: 9150, campo16: 10000 });
+    expect(r.vmcv.status).toBe("ok");
+    expect(r.vmle.status).toBe("ok");
+    expect(r.deductions.status).toBe("ok");
+  });
+  it("frete + seguro do CRT diferente de Campo 14 − Campo 16 diverge", () => {
+    const r = reconcileDueValues({ ...base, vmle: 9150, crtFreight: 700, crtInsurance: 50 });
+    expect(r.deductions.status).toBe("div");
+    expect(r.deductions.detail).toContain("Campo 14 − Campo 16");
+  });
+});

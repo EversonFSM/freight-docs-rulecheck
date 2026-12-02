@@ -139,18 +139,31 @@ export function reconcileDueValues(i: DueValueInput) {
     ? "Valor líquido da Invoice não verificável: faltam total, Incoterm líquido ou frete/seguro destacados."
     : `Invoice ${money(i.invoiceTotal)} − frete ${money(i.invoiceFreight ?? 0)} − seguro ${money(i.invoiceInsurance ?? 0)} = líquido FOB/FCA ${money(invoiceNet)} (parcelas não destacadas não são presumidas como custos adicionais).`;
   const deductionEquation = `DU-E: VMCV ${money(i.vmcv)} − VMLE ${money(i.vmle)} = deduções ${money(actualDeductions)}.`;
+  // VMCV/VMLE may be declared in either Campo 14 or Campo 16: accept the field that matches; otherwise compare with the expected one.
+  const crtFields = [
+    { n: "14", v: i.campo14, c: i.campo14Currency },
+    { n: "16", v: i.campo16, c: i.campo16Currency },
+  ].filter((f) => f.v != null);
+  const crtField = (actual: number | null, label: string, preferred: "14" | "16"): DueValueCheck[] => {
+    if (!crtFields.length) return [];
+    const match = actual == null ? undefined : crtFields.find((f) => crtCompatible(f.c) && near(actual, f.v ?? 0));
+    const f = match ?? crtFields.find((x) => x.n === preferred) ?? crtFields[0]!;
+    return [check(actual, f.v ?? null, `${label} x Campo ${f.n}`, crtCompatible(f.c))];
+  };
   const vmcv = combine([
     check(i.vmcv, i.invoiceTotal, "VMCV x Invoice", invoiceCompatible),
-    ...(i.campo14 == null ? [] : [check(i.vmcv, i.campo14, "VMCV x Campo 14", crtCompatible(i.campo14Currency))]),
+    ...crtField(i.vmcv, "VMCV", "14"),
   ]);
   const vmle = combine(withExpected([
     check(i.vmle, invoiceNet, "VMLE x Invoice líquida", invoiceCompatible),
-    ...(i.campo16 == null ? [] : [check(i.vmle, i.campo16, "VMLE x Campo 16", crtCompatible(i.campo16Currency))]),
+    ...crtField(i.vmle, "VMLE", "16"),
   ]));
+  const crtSpread = i.campo14 == null || i.campo16 == null || near(i.campo14, i.campo16) && crtDeductions == null ? null : round(Math.abs(i.campo14 - i.campo16));
   const deductions = combine(withExpected([
     check(actualDeductions, invoiceDeductions, "Deduções DU-E x frete + seguro da Invoice", invoiceCompatible),
     check(actualDeductions, crtDeductions, "Deduções DU-E x frete internacional + seguro destacados no CRT", crtCompatible(i.crtCurrency)),
-  ]), `${deductionEquation} Invoice: frete ${money(i.invoiceFreight)} + seguro ${money(i.invoiceInsurance)} = ${money(invoiceDeductions)}. CRT: frete internacional ${money(i.crtFreight)} + seguro ${money(i.crtInsurance)} = ${money(crtDeductions)}.`);
+    ...(crtSpread == null ? [] : [check(crtSpread, crtDeductions, "Campo 14 − Campo 16 x frete + seguro do CRT", crtCompatible(i.crtCurrency) && crtCompatible(i.campo14Currency) && crtCompatible(i.campo16Currency))]),
+  ]), `${deductionEquation} Invoice: frete ${money(i.invoiceFreight)} + seguro ${money(i.invoiceInsurance)} = ${money(invoiceDeductions)}. CRT: frete internacional ${money(i.crtFreight)} + seguro ${money(i.crtInsurance)} = ${money(crtDeductions)}.${crtSpread == null ? "" : ` Memória CRT: |Campo 14 ${money(i.campo14)} − Campo 16 ${money(i.campo16)}| = ${money(crtSpread)}.`}`);
   if (zeroMatch && deductions.status === "ok") deductions.detail += " VMCV igual ao VMLE e sem frete/seguro destacados: deduções zero, conforme.";
   if (actualDeductions != null && actualDeductions < 0) {
     deductions.status = "div";
