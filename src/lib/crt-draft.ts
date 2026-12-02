@@ -1,4 +1,5 @@
 import type { ExtractedDoc } from "./extraction-schema";
+import { distinctParties } from "./party-names";
 import { nfOf, nfLabel, type NfRef } from "./nfe-link";
 import { packageComposition, compositionText } from "./packaging";
 
@@ -39,6 +40,10 @@ const sum = (docs: ExtractedDoc[], k: keyof ExtractedDoc) => {
 };
 const uniq = (vals: (string | null | undefined)[]) => [...new Set(vals.map((v) => v?.trim()).filter((v): v is string => !!v))];
 /** Single agreed value across documents; conflicting values return null with the list. */
+const agreedParty = (vals: (string | null | undefined)[]) => {
+  const all = distinctParties(vals);
+  return { value: all.length === 1 ? all[0]! : null, all };
+};
 const agreed = (vals: (string | null | undefined)[]) => {
   const u = uniq(vals);
   const byKey = new Map(u.map((v) => [v.toUpperCase().replace(/[^A-Z0-9]/g, ""), v]));
@@ -57,9 +62,9 @@ export function buildCrtDraft({ invoices, packings, nfs }: { invoices: Extracted
     valor ? { campo, nome, valor, status: "ok", fonte } : { campo, nome, valor: conflict ?? TO_FILL, status: "warn", fonte };
   const conflict = (all: string[]) => (all.length > 1 ? `Conflito entre documentos: ${all.join(" | ")}` : undefined);
 
-  const exporter = agreed([...invoices, ...nfs].map((d) => d.exporter));
-  const importer = agreed(invoices.map((d) => d.importer));
-  const carrier = agreed(packings.map((d) => d.carrier));
+  const exporter = agreedParty([...invoices, ...nfs].map((d) => d.exporter));
+  const importer = agreedParty(invoices.map((d) => d.importer));
+  const carrier = agreedParty(packings.map((d) => d.carrier));
   const origin = agreed(invoices.map((d) => d.origin));
   const dest = agreed(invoices.map((d) => d.destination));
   const inc = agreed(invoices.map((d) => d.incoterm?.toUpperCase()));
@@ -84,8 +89,8 @@ export function buildCrtDraft({ invoices, packings, nfs }: { invoices: Extracted
     ...uniq(packings.map((d) => d.doc_number)).map((x) => `Packing List ${x}`),
     ...nfRefs.map(nfLabel),
   ];
-  const consignee = agreed([...invoices, ...packings, ...nfs].map((d) => d.consignee));
-  const notify = agreed([...invoices, ...packings, ...nfs].map((d) => d.notify_party));
+  const consignee = agreedParty([...invoices, ...packings, ...nfs].map((d) => d.consignee));
+  const notify = agreedParty([...invoices, ...packings, ...nfs].map((d) => d.notify_party));
   const destAny = dest.value ?? agreed(nfs.map((d) => d.destination)).value;
   const originAny = origin.value ?? agreed(packings.map((d) => d.origin)).value;
   const exit = agreed([...invoices, ...packings, ...nfs].map((d) => d.customs_exit)).value;

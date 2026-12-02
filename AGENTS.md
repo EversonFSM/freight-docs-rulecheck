@@ -35,3 +35,4 @@
 
 - import-checks.ts: CIP CRT14 = MIC27+28+29 (USD, all values); calculation shown; MIC FOB stays separate.
 - Routes: / hub, /exportacao + /importacao (Workspace), /crt-mic.
+- Party matching (Campos 1/3/4/5/6, Permiso exporter, MIC carrier): src/lib/party-names.ts; CNPJ/CUIT decides when both sides have one, else normalized names ignore legal forms/abbreviations; suggestions use the fullest name.

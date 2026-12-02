@@ -1,5 +1,6 @@
 import type { ExtractedDoc } from "./extraction-schema";
 import { normalizeCurrency } from "./goods-value";
+import { sameParty } from "./party-names";
 
 export type St = "ok" | "warn" | "div";
 export type ImportCheck = { status: St; title: string; detail: string; action: string; calculation?: string };
@@ -18,6 +19,7 @@ const cmpText = (a?: string | null, b?: string | null): St => {
   if (!x || !y) return "warn";
   return x === y || x.includes(y) || y.includes(x) ? "ok" : "div";
 };
+const cmpParty = (a?: string | null, b?: string | null): St => { const r = sameParty(a, b); return r === null ? "warn" : r ? "ok" : "div"; };
 const plates = (s?: string | null) => new Set((s ?? "").toUpperCase().match(/[A-Z]{2,3}[\s-]?\d[A-Z0-9]\d{2}|[A-Z]{2}\s?\d{3}\s?[A-Z]{2}|[A-Z]{3}\s?\d{3}/g)?.map(norm) ?? []);
 
 function numCheck(title: string, label: string, a: number | null | undefined, b: number | null | undefined, la: string, lb: string, action: string, d = 3): ImportCheck {
@@ -31,7 +33,7 @@ export function crossCrtMic(crt: ExtractedDoc, mic: ExtractedDoc): ImportCheck[]
   const crtNo = norm(crt.doc_number);
   const cited = mic.referenced_documents.some((r) => crtNo && norm(r).includes(crtNo));
   out.push({ status: !crtNo ? "warn" : cited ? "ok" : "div", title: "Número do CRT citado no MIC", detail: `CRT ${crt.doc_number ?? "—"} · MIC cita: ${mic.referenced_documents.join(", ") || "—"}.`, action: !crtNo ? "Confirmar o número do CRT." : cited ? OK : `Incluir o CRT ${crt.doc_number} no MIC.` });
-  const sc = cmpText(crt.carrier, mic.carrier);
+  const sc = cmpParty(crt.carrier, mic.carrier);
   out.push({ status: sc, title: "Transportador CRT x MIC", detail: `CRT: ${crt.carrier ?? "—"} · MIC: ${mic.carrier ?? "—"}.`, action: sc === "ok" ? OK : "Uniformizar o transportador no CRT e no MIC." });
   const pc = plates(crt.vehicle_plate), pm = plates(mic.vehicle_plate);
   const sp: St = !pc.size || !pm.size ? "warn" : [...pc].every((p) => pm.has(p)) ? "ok" : "div";
@@ -76,7 +78,7 @@ export function crossPermisoInvoice(permiso: ExtractedDoc, invoices: ExtractedDo
   const incs = new Set(invoices.map((i) => norm(i.incoterm)).filter(Boolean));
   const si: St = !permiso.incoterm || !incs.size ? "warn" : incs.size === 1 && incs.has(norm(permiso.incoterm)) ? "ok" : "div";
   out.push({ status: si, title: "Incoterm Permiso x Fatura", detail: `Permiso: ${permiso.incoterm ?? "—"} · Fatura(s): ${invoices.map((i) => i.incoterm).filter(Boolean).join(", ") || "—"}.`, action: si === "ok" ? OK : "Uniformizar o Incoterm." });
-  const sx = cmpText(permiso.exporter, invoices[0]?.exporter);
+  const sx = cmpParty(permiso.exporter, invoices[0]?.exporter);
   out.push({ status: sx, title: "Exportador Permiso x Fatura", detail: `Permiso: ${permiso.exporter ?? "—"} · Fatura: ${invoices[0]?.exporter ?? "—"}.`, action: sx === "ok" ? OK : "Conferir o exportador declarado." });
   const sum = (k: "gross_weight_kg" | "net_weight_kg") => invoices.length && invoices.every((i) => i[k] != null) ? invoices.reduce((s, i) => s + (i[k] ?? 0), 0) : null;
   out.push(numCheck("Peso líquido Permiso x Fatura", "kg", permiso.net_weight_kg, sum("net_weight_kg"), "Permiso", "Fatura", "Conferir o peso líquido do Permiso."));

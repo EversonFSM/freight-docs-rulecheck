@@ -1,18 +1,13 @@
 import type { ExtractedDoc } from "./extraction-schema";
+import { fullestName, partyKey, sameParty, taxIds } from "./party-names";
 
 // Cobertura dos 24 campos do CRT (padrão ALADI). Browser-safe e puro.
 export type CoverageStatus = "ok" | "warn" | "div";
 export type CrtCoverageCard = { campo: number; nome: string; valor: string; status: CoverageStatus; nota: string };
 
-const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 const txt = (v: unknown) => (v == null || v === "" ? "" : String(v));
 
-/** Nomes coincidem quando um contém o início (8 caracteres) do outro, ignorando acentos/pontuação. */
-export function sameParty(a: string | null | undefined, b: string | null | undefined): boolean | null {
-  const x = norm(a), y = norm(b);
-  if (!x || !y) return null;
-  return x.includes(y.slice(0, 8)) || y.includes(x.slice(0, 8));
-}
+export { sameParty };
 
 const NAMES: Record<number, string> = {
   1: "Remetente", 2: "Número do CRT", 3: "Transportador", 4: "Destinatário", 5: "Consignatário", 6: "Notificar a",
@@ -46,6 +41,15 @@ export function buildCrtCoverage(crt: ExtractedDoc, invoices: ExtractedDoc[], kn
     if (!values[campo] || !results.length) return null;
     return results.every(Boolean) ? "ok" : "div";
   };
+  const partyNote = (campo: 1 | 4) => {
+    const field = campo === 1 ? "exporter" : "importer";
+    const same = invoices.map((i) => i[field]).filter((v) => sameParty(crt[field], v));
+    if (!same.length) return "";
+    const byId = taxIds(crt[field]).length > 0 && same.some((v) => taxIds(v).length > 0);
+    const full = fullestName([crt[field], ...same]);
+    const shorter = full && partyKey(full) !== partyKey(crt[field]) ? ` Nome completo na Invoice: ${full}.` : "";
+    return `${byId ? "Mesmo CNPJ/identificador fiscal da Invoice." : "Mesmo nome da Invoice (abreviações e forma societária desconsideradas)."}${shorter}`;
+  };
   const checks: Partial<Record<number, CoverageStatus | null>> = { 1: party(1), 4: party(4), ...known };
   return Object.keys(NAMES).map(Number).map((campo) => {
     const valor = values[campo]!;
@@ -56,6 +60,7 @@ export function buildCrtCoverage(crt: ExtractedDoc, invoices: ExtractedDoc[], kn
       ? { campo, nome: NAMES[campo]!, valor: "Em branco", status: "ok", nota: "Campo opcional; em branco é aceito." }
       : { campo, nome: NAMES[campo]!, valor: "Não informado", status: "warn", nota: "Dado não localizado no CRT; confirmar no documento original." };
     if (check === "warn") return { campo, nome: NAMES[campo]!, valor, status: "warn", nota: "Conferência com pendências; ver auditoria do campo." };
+    if (check === "ok" && (campo === 1 || campo === 4)) return { campo, nome: NAMES[campo]!, valor, status: "ok", nota: partyNote(campo) || "Conferido com os demais documentos." };
     return { campo, nome: NAMES[campo]!, valor, status: "ok", nota: check === "ok" ? "Conferido com os demais documentos." : "Preenchido; sem cruzamento automático." };
   });
 }

@@ -1,6 +1,7 @@
 import type { ExtractedDoc, FileExtraction } from "./extraction-schema";
 import { cleanDescription } from "./crt-draft";
 import { compositionText, packageComposition } from "./packaging";
+import { distinctParties } from "./party-names";
 import { normalizeCurrency, reconcileGoodsValue } from "./goods-value";
 
 export type FieldSuggestion = { value: string; note: string };
@@ -35,7 +36,8 @@ export function buildCrtSuggestions({ crt, invoices, packings, nfs, extractions 
   const docs = [...invoices, ...packings, ...nfs];
   const put = (campo: number, value: string | null, note = "") => { result[campo] = { value: value || "—", note: note || (!value ? `Dado não localizado: confirmar a informação do Campo ${campo} antes de preencher.` : "") }; };
   const agreed = (campo: number, values: (string | null | undefined)[], fallback?: string | null) => {
-    const choices = unique(values);
+    // Partes: mesma empresa (CNPJ ou nome com abreviações) conta uma vez, com o nome mais completo.
+    const choices = [1, 3, 4, 5, 6].includes(campo) ? distinctParties(values) : unique(values);
     put(campo, choices.length === 1 ? choices[0] ?? null : choices.length ? null : fallback ?? null, choices.length > 1 ? `Dados conflitantes nos documentos: ${choices.join(" / ")}. Confirmar qual deve constar no CRT.` : "");
   };
   const direct: [number, keyof ExtractedDoc][] = [[1,"exporter"],[2,"doc_number"],[3,"carrier"],[4,"importer"],[5,"consignee"],[6,"notify_party"],[7,"issue_place"],[8,"pickup_place_date"],[9,"delivery_place_deadline"],[10,"successive_carriers"],[21,"sender_signature"],[23,"carrier_signature"],[24,"consignee_signature"]];
