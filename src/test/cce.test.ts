@@ -28,3 +28,22 @@ describe("CC-e", () => {
     expect(r.completed[0]?.result.cce?.correction).toContain("Peso liquido");
   });
 });
+
+import { cceCorrections, cceFromExtraction, linkCce } from "@/lib/cce";
+describe("CC-e: campos corrigidos e vínculo", () => {
+  it("identifica campos e novos valores", () => {
+    expect(cceCorrections("Peso liquido correto: 1.200,00 kg; volumes: 24")).toEqual([{ field: "Peso líquido", value: "1.200,00 kg" }, { field: "Volumes", value: "24" }]);
+  });
+  it("lê 'onde se lê / leia-se'", () => {
+    expect(cceCorrections("Placa: onde se lê ABC1D23, leia-se XYZ9K87")).toEqual([{ field: "Placa do veículo", from: "ABC1D23", value: "XYZ9K87" }]);
+  });
+  it("texto sem campo identificável não é adivinhado", () => {
+    expect(cceCorrections("Retificamos a nota conforme acordado")).toEqual([]);
+  });
+  it("CC-e em PDF vira evento e vincula por número e série", () => {
+    const e = cceFromExtraction({ doc_number: "000123456", nfe_series: "001", issue_date: null, nfe_access_keys: [], cce_correction: "Volumes: 24" })!;
+    expect(linkCce(e, [{ doc_number: "123456", nfe_series: "1" }]).status).toBe("ok");
+    expect(linkCce(e, [{ doc_number: "999", nfe_series: "1" }]).status).toBe("div");
+    expect(cceFromExtraction({ doc_number: "1", issue_date: null, nfe_access_keys: [], cce_correction: null })).toBeNull();
+  });
+});

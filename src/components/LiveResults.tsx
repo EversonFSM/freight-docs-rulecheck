@@ -1,6 +1,6 @@
 import { buildCrtSuggestions } from "@/lib/crt-suggestions";
 import { buildCrtCoverage } from "@/lib/crt-fields";
-import { cceRegistered } from "@/lib/cce";
+import { cceRegistered, cceCorrections, linkCce } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
 import {
@@ -336,6 +336,12 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
                   <Badge s={cceRegistered(ev) ? "ok" : "warn"}>{cceRegistered(ev) ? "Registrada na SEFAZ" : "Registro a confirmar"}</Badge>
                 </p>
                 <p className="text-xs text-muted-foreground">{file}{ev.issuedAt ? ` · ${ev.issuedAt}` : ""}{ev.protocol ? ` · Protocolo ${ev.protocol}` : ""}</p>
+                {(() => { const l = linkCce(ev, nf); return <p className="flex flex-wrap items-center gap-2 text-xs"><Badge s={l.status}>{l.status === "ok" ? "Vinculada" : l.status === "div" ? "NF-e não anexada" : "Vínculo a confirmar"}</Badge>{l.detail}</p>; })()}
+                {cceCorrections(ev.correction).length > 0 && (
+                  <ul className="space-y-1 rounded-md border p-3">
+                    {cceCorrections(ev.correction).map((c, i) => <li key={i} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-2"><span className="font-semibold">{c.field}</span><span>{c.from ? <><span className="text-muted-foreground line-through">{c.from}</span> → </> : null}<strong>{c.value}</strong></span></li>)}
+                  </ul>
+                )}
                 <p className="rounded-md border bg-muted/40 p-3"><span className="font-semibold">Texto da correção:</span> {ev.correction}</p>
               </div>
             ))}

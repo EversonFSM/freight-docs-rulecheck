@@ -1,5 +1,5 @@
 import type { DocKey, FileExtraction } from "./extraction-schema";
-import { parseCce } from "./cce";
+import { parseCce, cceFromExtraction } from "./cce";
 
 export type ExtractionJob = { docType: DocKey; file: File };
 export type ExtractionFailure = { job: ExtractionJob; message: string; resumable: boolean };
@@ -52,7 +52,7 @@ export async function runExtractionQueue(jobs: ExtractionJob[], options: {
       }
       runId ??= response.headers.get("X-Lovable-AIG-Run-ID");
       const body = await response.json().catch(() => ({ error: "Resposta interrompida ou inválida; confirme antes de retomar.", retryable: false }));
-      if (response.ok && body.data && body.docType === job.docType) return { completed: body as FileExtraction };
+      if (response.ok && body.data && body.docType === job.docType) { const r = body as FileExtraction; const cce = r.docType === "nf" ? cceFromExtraction(r.data) : null; return { completed: cce ? { ...r, cce } : r }; }
       const transient = (response.status === 429 || response.status >= 500) && body.retryable === true;
       const delay = transient ? retryDelay(response.headers.get("Retry-After"), attempt, now()) : 0;
       if (transient && attempt < 2 && delay <= 30_000) {

@@ -43,3 +43,60 @@ export function parseCce(xml: string): CceEvent | null {
 
 /** cStat 135/136 = evento registrado e vinculado/não vinculado à NF-e. */
 export const cceRegistered = (e: CceEvent) => e.statusCode === "135" || e.statusCode === "136";
+
+/** Builds a CC-e event from an AI-read PDF in the NF slot; null when the file is a regular NF-e. */
+export function cceFromExtraction(d: { doc_number: string | null; nfe_series?: string | null; issue_date: string | null; nfe_access_keys: string[]; cce_correction?: string | null; cce_sequence?: number | null; cce_protocol?: string | null }): CceEvent | null {
+  const correction = (d.cce_correction ?? "").replace(/\s+/g, " ").trim();
+  if (!correction) return null;
+  const key = (d.nfe_access_keys[0] ?? "").replace(/\D/g, "");
+  const accessKey = key.length === 44 ? key : null;
+  const num = (d.doc_number ?? "").replace(/\D/g, "");
+  const ser = (d.nfe_series ?? "").replace(/\D/g, "");
+  return {
+    eventType: "110110", accessKey,
+    nfNumber: num ? String(+num) : accessKey ? String(+accessKey.slice(25, 34)) : null,
+    nfSeries: ser ? String(+ser) : accessKey ? String(+accessKey.slice(22, 25)) : null,
+    sequence: d.cce_sequence ?? null, issuedAt: d.issue_date, protocol: d.cce_protocol ?? null,
+    statusCode: null, correction,
+  };
+}
+
+export type CceCorrection = { field: string; from?: string; value: string };
+const FIELDS: [RegExp, string][] = [
+  [/peso\s+l[ií]quido/i, "Peso líquido"], [/peso\s+bruto/i, "Peso bruto"],
+  [/quantidade\s+de\s+volumes|volumes?|qtde\.?\s*vol/i, "Volumes"], [/esp[ée]cie/i, "Espécie dos volumes"],
+  [/placa/i, "Placa do veículo"], [/transportador[a]?/i, "Transportadora"], [/ncm/i, "NCM"],
+  [/descri[çc][ãa]o/i, "Descrição do produto"], [/endere[çc]o/i, "Endereço"], [/munic[íi]pio/i, "Município"],
+  [/dados\s+adicionais|informa[çc][õo]es\s+complementares/i, "Informações complementares"], [/marca/i, "Marca"], [/numera[çc][ãa]o/i, "Numeração dos volumes"],
+];
+const fieldOf = (s: string) => FIELDS.find(([re]) => re.test(s))?.[1] ?? null;
+
+/** Identifies corrected fields and their new values from the CC-e text; unlabeled text is not guessed. */
+export function cceCorrections(text: string): CceCorrection[] {
+  const out: CceCorrection[] = [];
+  const t = text.replace(/\s+/g, " ").trim();
+  // "Onde se lê: X ... Leia-se: Y" (optionally preceded by the field name).
+  const swap = /(?:([^.;:]{2,40}?)\s*[-:–]?\s*)?onde\s+(?:se\s+)?l[êe]\s*:?\s*(.+?)\s*,?\s*leia[\s-]*se\s*:?\s*(.+?)(?=(?:[;.]\s+)?(?:[^.;:]{2,40}?\s*[-:–]?\s*)?onde\s+(?:se\s+)?l[êe]|$)/gi;
+  for (const m of t.matchAll(swap)) {
+    const value = (m[3] ?? "").replace(/[.;]+$/, "").trim();
+    const field = fieldOf(m[1] ?? "") ?? fieldOf(m[2] ?? "") ?? "Campo não identificado";
+    if (value) out.push({ field, from: (m[2] ?? "").replace(/[,.;]+$/, "").trim(), value });
+  }
+  if (out.length) return out;
+  // "Campo: valor" segments, or "Campo correto é valor".
+  for (const seg of t.split(/;|\.\s+|\s+e\s+(?=[a-zà-ú\s]{3,30}(?::|\s+corret))/i)) {
+    const m = seg.match(/^\s*([^:]{2,50}?)\s*(?::|\s+corret[oa]s?\s*(?:[ée]|:)?|\s+passa\s+a\s+ser)\s*(.+)$/i);
+    const field = m ? fieldOf(m[1] ?? "") : null;
+    if (m && field) out.push({ field, value: (m[2] ?? "").replace(/^(?:[ée]|:)\s*/i, "").replace(/[.;]+$/, "").trim() });
+  }
+  return out;
+}
+
+/** Associates the CC-e to an attached NF-e by number + series only. */
+export function linkCce(e: CceEvent, nfDocs: { doc_number: string | null; nfe_series?: string | null }[]): { status: "ok" | "warn" | "div"; detail: string } {
+  if (!e.nfNumber) return { status: "warn", detail: "Número e série da NF-e corrigida não identificados na CC-e." };
+  const n = (s: string | null | undefined) => { const d = (s ?? "").replace(/\D/g, ""); return d ? String(+d) : ""; };
+  const hit = nfDocs.find((d) => n(d.doc_number) === e.nfNumber && (!e.nfSeries || n(d.nfe_series) === e.nfSeries));
+  const label = `NF ${e.nfNumber}${e.nfSeries ? ` (Série ${e.nfSeries})` : ""}`;
+  return hit ? { status: "ok", detail: `Correção aplicada à ${label} anexada.` } : { status: nfDocs.length ? "div" : "warn", detail: `${label} não está entre as NF-e anexadas; anexe a nota corrigida.` };
+}

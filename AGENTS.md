@@ -23,6 +23,7 @@
 - Campo 17 reference check (src/lib/invoice-refs.ts) matches only Commercial Invoice numbers exactly; Shipment No./SO/PO/DN/Delivery/ERP codes never count as invoice references.
 - Light and dark themes are driven only by design tokens: the .dark block in src/styles.css, the pre-paint bootstrap script rendered in src/routes/__root.tsx, and the helpers in src/lib/theme.ts; new colors must be tokens so both themes follow, and the printed laudo always renders on white paper whatever the screen theme is.
 - CC-e (NF-e event 110110) is recognized and read locally in the browser by the pure module src/lib/cce.ts before any AI call; CC-e files are shown separately and never audited as NF-e.
+- CC-e PDF: AI cce_* fields → cceFromExtraction; link by number+series (linkCce).
 - Commercial description check (CRT Campo 11 x Invoice/NF-e per NCM) lives in the browser-safe pure module src/lib/item-descriptions.ts; accents/case/spacing never count as divergence.
 - The CRT draft (src/lib/crt-draft.ts) is built only from Invoice/Packing List/NF-e data and never invents freight values; CRT and DU-E uploads are optional, and the live report shows a unified matrix and exceptions first with details collapsed.
 - Extraction prompts in src/routes/api/extract.ts are specialized per document type (PROMPTS map) over one shared json_schema, so each document only carries its own rules.

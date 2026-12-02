@@ -44,6 +44,10 @@ export type ExtractedDoc = {
   referenced_documents: string[];
   nfe_access_keys: string[];
   nfe_series?: string | null;
+  /** NF slot: set only when the PDF is a CC-e (event 110110). */
+  cce_correction?: string | null;
+  cce_sequence?: number | null;
+  cce_protocol?: string | null;
   nfe_refs?: { number: string | null; series: string | null }[];
   packaging_description?: string | null;
   packages?: { kind: string | null; quantity: number | null; description: string | null }[];
