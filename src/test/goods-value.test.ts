@@ -44,3 +44,10 @@ describe("Campo 16 com Campo 14 divergente", () => {
     expect(r.expected).toBe(46695.75);
   });
 });
+
+import { checkCampo14 } from "@/lib/goods-value";
+describe("Campo 14 com Incoterm líquido", () => {
+  const b = { invoiceTotal: 215935.37, invoiceFreight: 4000, invoiceInsurance: 297.45, campo14: 211637.92, campo14Incoterm: "FCA" };
+  it("FCA igual à Invoice CIP menos frete e seguro é conforme", () => expect(checkCampo14(b).status).toBe("ok"));
+  it("CIP com valor líquido é divergente", () => expect(checkCampo14({ ...b, campo14Incoterm: "CIP" }).status).toBe("div"));
+});

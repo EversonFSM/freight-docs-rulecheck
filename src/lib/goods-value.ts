@@ -187,3 +187,17 @@ export function currencyAgreement(vals: (string | null | undefined)[]): "ok" | "
   const u = new Set(vals.map(normalizeCurrency).filter(Boolean));
   return u.size === 0 ? "warn" : u.size === 1 ? "ok" : "div";
 }
+
+// Campo 14: confere com o total das Invoices ou, quando o CRT declara Incoterm líquido (EXW/FCA/FAS/FOB),
+// com o total menos frete e seguro destacados nas Invoices (ex.: Invoice CIP x CRT FCA).
+export function checkCampo14(i: { invoiceTotal: number | null; invoiceFreight: number | null; invoiceInsurance: number | null; campo14: number | null; campo14Incoterm: string | null }): { status: GvStatus; expected: number | null; net: boolean } {
+  if (i.invoiceTotal == null || i.campo14 == null) return { status: "warn", expected: i.invoiceTotal, net: false };
+  if (near(i.campo14, i.invoiceTotal)) return { status: "ok", expected: i.invoiceTotal, net: false };
+  const ded = (i.invoiceFreight ?? 0) + (i.invoiceInsurance ?? 0);
+  const inc = i.campo14Incoterm?.toUpperCase().trim().slice(0, 3) ?? "";
+  if (ded > 0 && NET_TERMS.includes(inc)) {
+    const net = Math.round((i.invoiceTotal - ded) * 100) / 100;
+    if (near(i.campo14, net)) return { status: "ok", expected: net, net: true };
+  }
+  return { status: "div", expected: i.invoiceTotal, net: false };
+}
