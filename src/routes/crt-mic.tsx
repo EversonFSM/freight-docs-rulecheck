@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Loader2, RotateCcw, UploadCloud, X } from "lucide-react";
+import { Loader2, RotateCcw } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { DocumentDropSlot } from "@/components/DocumentDropSlot";
 import { MicMirrorPanel } from "@/components/LiveResults";
 import { Button } from "@/components/ui/button";
 import { runExtractionQueue } from "@/lib/extraction-queue";
@@ -40,16 +41,14 @@ function CrtMicPage() {
           <>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               {SLOTS.map((s) => (
-                <div key={s.key} className="rounded-lg border-2 border-dashed bg-card p-5">
-                  <p className="font-bold">{s.label}</p>
-                  {files[s.key] ? (
-                    <p className="mt-3 flex items-center gap-2 text-sm"><span className="min-w-0 truncate">{files[s.key]!.name}</span><button type="button" aria-label={`Remover ${s.label}`} onClick={() => setFiles((f) => { const n = { ...f }; delete n[s.key]; return n; })}><X className="h-4 w-4" /></button></p>
-                  ) : (
-                    <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-primary"><UploadCloud className="h-4 w-4" />Anexar PDF ou imagem
-                      <input type="file" accept=".pdf,image/*" className="sr-only" aria-label={`Anexar ${s.label}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) setFiles((p) => ({ ...p, [s.key]: f })); }} />
-                    </label>
-                  )}
-                </div>
+                <DocumentDropSlot
+                  key={s.key}
+                  label={s.label}
+                  file={files[s.key]}
+                  disabled={busy}
+                  onSelect={(file) => setFiles((current) => ({ ...current, [s.key]: file }))}
+                  onRemove={() => setFiles((current) => { const next = { ...current }; delete next[s.key]; return next; })}
+                />
               ))}
             </div>
             <Button className="mt-6" disabled={busy || !files.crt || !files.mic} onClick={run}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" />Conferindo…</> : "Cruzar CRT x MIC"}</Button>

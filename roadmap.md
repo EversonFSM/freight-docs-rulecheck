@@ -1,3 +1,4 @@
+- [x] Habilitar arrasta e solta com destaque, validação de PDF/imagem e substituição nos slots de /crt-mic; 5 testes passaram e comportamento verificado na tela sem erros no console.
 - [x] Retirar MIC e espelhamento da auditoria de Importação; 19 testes passaram e a tela confirmou quatro anexos e laudo sem aviso MIC com extrações simuladas, preservando Exportação e /crt-mic.
 - [x] Conferir CRT Campo 14 em CIP com MIC Campos 27 + 28 + 29, sem presumir valores ausentes ou converter moedas; memória completa no laudo, 16 testes passaram e três estados verificados na tela com leituras simuladas.
 - [x] Reconhecer DOL como USD e extrair MIC: Campo 25 (moeda do FOB), 27 (FOB), 28 (frete USD) e 29 (seguro USD); 39 testes passaram e leitura real com PDFs fictícios confirmou valores separados e cruzamento Conforme.
