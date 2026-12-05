@@ -205,7 +205,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     add(netStatus, "Peso líquido DU-E x Packing Lists", `DU-E: ${n(dueDoc.net_weight_kg, 3)} kg · Packing Lists: ${n(plNet, 3)} kg.`, netStatus === "ok" ? "Nenhuma ação necessária." : "Conferir o peso líquido declarado na DU-E e nos Packing Lists.");
   }
   grp = "geral";
-  const micDoc = by("mic")[0], permisoDoc = by("permiso")[0];
+  const micDoc = flow === "import" ? undefined : by("mic")[0], permisoDoc = by("permiso")[0];
   const micChecks = crt && micDoc ? crossCrtMic(crt, micDoc) : [];
   if (permisoDoc && inv.length) for (const c of crossPermisoInvoice(permisoDoc, inv)) add(c.status, c.title, c.detail, c.action);
   if (!crt) { const c = evaluateIncoterm(incoterms[0] ?? null, null, rules); add(c.status, `Matriz Incoterms 2020 — ${c.title}`, c.detail, c.action); }
@@ -307,7 +307,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
         const suggestion = suggestions[c.campo];
         return { ...c, atual: c.valor, sugerido: c.status === "ok" ? c.valor : suggestion?.value ?? "—", motivo: [c.nota, suggestion?.note].filter(Boolean).join(" ") };
       })} />}
-      {mode === "audit" && (flow === "import" || micDoc) && <MicMirrorPanel checks={micChecks} hasMic={!!micDoc} hasCrt={!!crt} />}
+      {mode === "audit" && micDoc && <MicMirrorPanel checks={micChecks} hasMic={!!micDoc} hasCrt={!!crt} />}
       {mode === "audit" && (crt || dueDoc) && <RectGuide crtNumber={crt?.doc_number ?? "—"} dueNumber={dueDoc ? dueDoc.doc_number ?? "—" : undefined} title={title} fields={fields} dueFields={dueFields} />}
 
       <MatrixPanel rows={matrix} />

@@ -1,3 +1,4 @@
+- [x] Retirar MIC e espelhamento da auditoria de Importação; 19 testes passaram e a tela confirmou quatro anexos e laudo sem aviso MIC com extrações simuladas, preservando Exportação e /crt-mic.
 - [x] Conferir CRT Campo 14 em CIP com MIC Campos 27 + 28 + 29, sem presumir valores ausentes ou converter moedas; memória completa no laudo, 16 testes passaram e três estados verificados na tela com leituras simuladas.
 - [x] Reconhecer DOL como USD e extrair MIC: Campo 25 (moeda do FOB), 27 (FOB), 28 (frete USD) e 29 (seguro USD); 39 testes passaram e leitura real com PDFs fictícios confirmou valores separados e cruzamento Conforme.
 - [x] Padronizar sugestões assertivas dos campos do CRT, preservar ONU/risco explícitos e separar orientações no Apontamento; 171 testes passaram e cópias individuais/da minuta foram verificadas com leituras simuladas no computador e no celular.

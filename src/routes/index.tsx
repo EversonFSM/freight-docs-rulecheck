@@ -18,7 +18,7 @@ export const Route = createFileRoute("/")({
 
 const FLOWS = [
   { to: "/exportacao", icon: PlaneTakeoff, title: "Exportação", docs: "Fatura · Packing List · NF-e · DU-E · CRT", desc: "Elaborar o Draft do CRT ou auditar o CRT emitido." },
-  { to: "/importacao", icon: PlaneLanding, title: "Importação", docs: "Fatura · Packing List · Permiso · CRT · MIC", desc: "Conferir os documentos do exterior e emitir ou auditar o CRT." },
+  { to: "/importacao", icon: PlaneLanding, title: "Importação", docs: "Fatura · Packing List · Permiso · CRT", desc: "Conferir os documentos do exterior e emitir ou auditar o CRT." },
   { to: "/crt-mic", icon: Truck, title: "Cruzamento CRT x MIC", docs: "CRT · MIC / MIC-DTA", desc: "Espelhamento final antes da viagem, sem os demais documentos." },
 ] as const;
 

@@ -16,7 +16,7 @@ import type { FileExtraction } from "@/lib/extraction-schema";
 import { Button } from "@/components/ui/button";
 import { runExtractionQueue, type ExtractionJob } from "@/lib/extraction-queue";
 
-type DocKey = "invoice" | "packing" | "crt" | "nf" | "due" | "permiso" | "mic";
+type DocKey = "invoice" | "packing" | "crt" | "nf" | "due" | "permiso";
 export type Flow = "export" | "import";
 const DOCS: { key: DocKey; n: number; title: string; sub: string; accept: string; formats: string }[] = [
   { key: "invoice", n: 1, title: "Commercial Invoice", sub: "Fatura comercial", accept: ".pdf,.xlsx,.xls,.csv", formats: "PDF, Excel ou CSV" },
@@ -25,15 +25,17 @@ const DOCS: { key: DocKey; n: number; title: string; sub: string; accept: string
   { key: "nf", n: 4, title: "Nota Fiscal", sub: "NF-e de exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },
   { key: "due", n: 5, title: "DU-E", sub: "Opcional · Declaração Única de Exportação", accept: ".pdf,.xml", formats: "PDF ou XML" },
   { key: "permiso", n: 3, title: "Permiso de Embarque", sub: "Despacho de exportação do país de origem", accept: ".pdf", formats: "PDF" },
-  { key: "mic", n: 5, title: "MIC / MIC-DTA", sub: "Opcional · Manifesto Internacional de Carga", accept: ".pdf", formats: "PDF" },
 ];
 const FLOW_DOCS: Record<Flow, DocKey[]> = {
   export: ["invoice", "packing", "nf", "due", "crt"],
-  import: ["invoice", "packing", "permiso", "crt", "mic"],
+  import: ["invoice", "packing", "permiso", "crt"],
 };
-const docsFor = (flow: Flow, mode: "draft" | "audit") =>
-  FLOW_DOCS[flow].filter((k) => mode === "audit" || (k !== "crt" && k !== "due" && k !== "mic"))
-    .map((k, i) => ({ ...DOCS.find((d) => d.key === k)!, n: i + 1 }));
+export const docsFor = (flow: Flow, mode: "draft" | "audit") =>
+  FLOW_DOCS[flow].filter((k) => mode === "audit" || (k !== "crt" && k !== "due"))
+    .flatMap((k, i) => {
+      const doc = DOCS.find((d) => d.key === k);
+      return doc ? [{ ...doc, n: i + 1 }] : [];
+    });
 
 const fmtSize = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(2)} MB`);
 
@@ -310,7 +312,7 @@ export function Workspace({ flow }: { flow: Flow }) {
       <main className="mx-auto max-w-7xl px-6 py-10">
         <div className="max-w-2xl">
           <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">{flow === "export" ? "Exportação" : "Importação"}: auditoria e cruzamento de documentos rodoviários</h1>
-          <p className="mt-2 text-muted-foreground">{flow === "export" ? "Comece com a Commercial Invoice, o Packing List e a NF-e do cliente." : "Comece com a Fatura Comercial, o Packing List e o Permiso de Embarque recebidos do exterior."} O ComexAI cruza os dados e monta o Draft do CRT; {flow === "export" ? "CRT e DU-E são opcionais" : "CRT e MIC são opcionais"}, para conferência quando já existirem.</p>
+          <p className="mt-2 text-muted-foreground">{flow === "export" ? "Comece com a Commercial Invoice, o Packing List e a NF-e do cliente." : "Comece com a Fatura Comercial, o Packing List e o Permiso de Embarque recebidos do exterior."} O ComexAI cruza os dados e monta o Draft do CRT; {flow === "export" ? "CRT e DU-E são opcionais" : "o CRT é opcional"}, para conferência quando já existirem.</p>
         </div>
 
         <div className="mt-6 flex items-start gap-3 rounded-lg border border-l-4 border-l-brand-tint bg-card p-4 text-sm text-muted-foreground">
@@ -321,7 +323,7 @@ export function Workspace({ flow }: { flow: Flow }) {
         <AuditRules />
 
         <div role="tablist" aria-label="Modo de trabalho" className="mt-6 inline-flex rounded-lg border bg-card p-1">
-          {([["draft", "Elaborar novo CRT", flow === "export" ? "Invoice · Packing List · NF-e" : "Invoice · Packing List · Permiso"], ["audit", "Auditar CRT emitido", "5 documentos"]] as const).map(([k, label, hint]) => (
+          {([["draft", "Elaborar novo CRT", flow === "export" ? "Invoice · Packing List · NF-e" : "Invoice · Packing List · Permiso"], ["audit", "Auditar CRT emitido", flow === "export" ? "5 documentos" : "4 documentos"]] as const).map(([k, label, hint]) => (
             <button key={k} type="button" role="tab" aria-selected={mode === k} disabled={phase === "loading" || pending.length > 0} onClick={() => setMode(k)}
               className={`rounded-md px-4 py-2 text-left text-sm transition ${mode === k ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}>
               <span className="block font-semibold">{label}</span><span className="block text-[11px] opacity-80">{hint}</span>
@@ -329,7 +331,7 @@ export function Workspace({ flow }: { flow: Flow }) {
           ))}
         </div>
 
-        <fieldset disabled={phase === "loading" || pending.length > 0} className={`mt-4 grid gap-4 sm:grid-cols-2 disabled:pointer-events-none ${visibleDocs.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-5"}`}>
+        <fieldset disabled={phase === "loading" || pending.length > 0} className={`mt-4 grid gap-4 sm:grid-cols-2 disabled:pointer-events-none ${visibleDocs.length === 3 ? "lg:grid-cols-3" : visibleDocs.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
           {visibleDocs.map((d) => (
             <Dropzone key={d.key} doc={d} files={files[d.key] ?? []} onAdd={(fs) => setFiles((p) => ({ ...p, [d.key]: [...(p[d.key] ?? []), ...fs] }))} onRemove={(i) => setFiles((p) => ({ ...p, [d.key]: (p[d.key] ?? []).filter((_, j) => j !== i) }))} />
           ))}
