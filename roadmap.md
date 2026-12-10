@@ -30,3 +30,4 @@
 - [x] Cobertura dos 24 campos do CRT: extração dos Campos 5–10, 20, 21, 23, 24 e cards individuais com status.
 - [x] Simplificar VMCV/VMLE e marcar Conforme quando referências disponíveis em USD conferirem; 151 testes passaram e os estados Conforme/Divergente/Atenção foram verificados na tela com extrações simuladas.
 - [x] Deixar os valores sugeridos selecionáveis e adicionar cópia individual nos cards de retificação e do Draft; 159 testes passaram e cópia verificada nos dois modos com leituras simuladas, no celular e na impressão.
+- [x] Campo 11: ONU do CRT x NF-e/faturas — sem respaldo fica "A confirmar" no Apontamento, fora do Sugerido; 214 testes passaram.

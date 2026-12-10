@@ -1,5 +1,5 @@
 import { checkCampo14, incotermAgreement } from "@/lib/goods-value";
-import { buildCrtSuggestions } from "@/lib/crt-suggestions";
+import { buildCrtSuggestions, compareCrtHazards } from "@/lib/crt-suggestions";
 import { buildCrtCoverage } from "@/lib/crt-fields";
 import { cceRegistered, cceCorrections, linkCce, applyCce } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
@@ -61,6 +61,9 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   const dueDoc = due[0] ?? null;
   const counts = Object.fromEntries(KEYS.map((k) => [k, by(k).length])) as Record<DocKey, number>;
   const hazards = reconcileDangerousGoods(extractions);
+  const hzCmp = compareCrtHazards(extractions);
+  const hzUseCmp = hzCmp.hasCrt && !!(hzCmp.value || hzCmp.note);
+  const hzStatus = hzUseCmp ? hzCmp.status : hazards.status;
   const hazardText = (key: DocKey) => hazards.rows.filter((r) => r.classes[key]).map((r) => `ONU ${r.unNumber} · Classe ${r.classes[key]?.join(" / ")}`).join("; ") || "ONU e Classe de Risco não informados";
 
   const invVal = sum(inv, "total_value");
@@ -153,7 +156,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   const suggestions = buildCrtSuggestions({ crt, invoices: inv, packings: pl, nfs: nf, extractions });
   const rawFields: CrtField[] = crt ? [
     { campo: 3, nome: "Transportador", atual: crt.carrier ?? "—", sugerido: sCarrier === "ok" ? crt.carrier ?? "—" : `Validar entre ${[crt.carrier, ...plCarriers].filter(Boolean).join(" e ")}`, motivo: "Transportadora do CRT difere da indicada nos romaneios.", status: sCarrier },
-    { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes (${pack.crText}) — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}${items.filter((i) => i.descCheck?.crt).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descCheck!.crt}`).join("")}`, sugerido: `${n(plVol)} volumes (${pack.suggested}) — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}${items.filter((i) => i.descCheck?.commercial).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descDiv ? i.descCheck!.commercial : i.descCheck!.crt}`).join("")}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${sPack !== "ok" ? pack.detail + " " : ""}${hazards.status !== "ok" ? hazards.detail : ""}${items.filter((i) => i.descDiv).map((i) => ` Descrição da mercadoria (NCM ${i.ncm}) no CRT "${i.descCheck!.crt}" diverge da ${i.descCheck!.source === "invoice" ? "Invoice" : "NF-e"} "${i.descCheck!.commercial}".`).join("")}`, status: worst([sVol, sPack, hazards.status, items.some((i) => i.descDiv) ? "div" : "ok", items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
+    { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes (${pack.crText}) — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}${items.filter((i) => i.descCheck?.crt).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descCheck!.crt}`).join("")}`, sugerido: `${n(plVol)} volumes (${pack.suggested}) — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}${items.filter((i) => i.descCheck?.commercial).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descDiv ? i.descCheck!.commercial : i.descCheck!.crt}`).join("")}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${sPack !== "ok" ? pack.detail + " " : ""}${!hzUseCmp && hazards.status !== "ok" ? hazards.detail : ""}${items.filter((i) => i.descDiv).map((i) => ` Descrição da mercadoria (NCM ${i.ncm}) no CRT "${i.descCheck!.crt}" diverge da ${i.descCheck!.source === "invoice" ? "Invoice" : "NF-e"} "${i.descCheck!.commercial}".`).join("")}`, status: worst([sVol, sPack, hzStatus, items.some((i) => i.descDiv) ? "div" : "ok", items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
     { campo: 12, nome: "Peso Bruto e Peso Líquido (kg)", atual: `P.B. ${n(crt.gross_weight_kg, 3)} kg · P.L. ${n(crt.net_weight_kg, 3)} kg`, sugerido: `P.B. ${n(plGross, 3)} kg · P.L. ${n(plNet, 3)} kg`, motivo: "Pesos divergem da soma dos Packing Lists.", status: worst([sGross, sNet]) },
     { campo: 13, nome: "Volume em m³ (Cubagem)", atual: `${n(crt.cbm, 5)} m³`, sugerido: `${n(plCbm, 5)} m³`, motivo: "Cubagem diverge da soma dos Packing Lists.", status: sCbm },
     { campo: 14, nome: "Valor da Mercadoria e Moeda (Incoterm)", atual: `${crt.incoterm ?? "—"} ${crt.currency ?? ""} ${n(crt.total_value, 2)}`, sugerido: c14.net ? `${crt.incoterm ?? "—"} ${currency} ${n(c14.expected, 2)}` : `${incoterms[0] ?? "—"} ${currency} ${n(invVal, 2)}`, motivo: c14.net ? `Valor líquido (${crt.incoterm}) igual ao total das Invoices menos frete e seguro destacados.` : "Valor/Incoterm diverge das faturas.", status: worst([sValCrt, sInc]) },
@@ -167,7 +170,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     const suggestion = suggestions[f.campo];
     const payment = f.campo === 15 && incCheck.expected !== "—" && !incCheck.expected.startsWith("Exclusivo") ? incCheck.expected : null;
     const suggestedValue = payment ? [payment, crt?.freight_total != null ? `${normalizeCurrency(fCur) ?? fCur} ${n(crt.freight_total, 2)}`.trim() : ""].filter(Boolean).join(" · ") : suggestion?.value;
-    return suggestion ? { ...f, sugerido: suggestedValue ?? "—", motivo: [f.motivo, suggestion.note, f.campo === 11 && hazards.status !== "ok" ? hazards.action : ""].filter(Boolean).join(" ") } : f;
+    return suggestion ? { ...f, sugerido: suggestedValue ?? "—", motivo: [f.motivo, suggestion.note, f.campo === 11 && !hzUseCmp && hazards.status !== "ok" ? hazards.action : ""].filter(Boolean).join(" ") } : f;
   });
   const coverage = crt ? buildCrtCoverage(crt, inv, Object.fromEntries(fields.map((f) => [f.campo, f.status]))) : [];
 
@@ -176,7 +179,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
   let grp: Finding["g"] = "geral";
   const add = (s: St, t: string, d: string, a: string) => findings.push({ s, t, d, a, g: grp });
   if (nfDuplicates.excluded) add("warn", "NF-e duplicadas nos anexos", nfDuplicates.detail, nfDuplicates.action);
-  add(hazards.status, "Produtos perigosos — Número da ONU e Classe de Risco", hazards.detail, hazards.action);
+  if (hzUseCmp) add(hzCmp.status === "ok" && hzCmp.note ? "warn" : hzCmp.status, "Produtos perigosos — Número da ONU e Classe de Risco", hzCmp.note || hzCmp.value.split("\n").join("; "), hzCmp.status === "ok" && !hzCmp.note ? "Nenhuma ação necessária." : "Ajustar o Campo 11 do CRT conforme o apontamento; não preencher por inferência.");
+  else add(hazards.status, "Produtos perigosos — Número da ONU e Classe de Risco", hazards.detail, hazards.action);
   grp = "crt";
   if (crt) {
     add(worst([sGross, sNet]), "Pesos bruto e líquido", `CRT: P.B. ${n(crt.gross_weight_kg, 3)} / P.L. ${n(crt.net_weight_kg, 3)} kg · Romaneios: ${n(plGross, 3)} / ${n(plNet, 3)} kg.`, worst([sGross, sNet]) === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 12 ou o romaneio divergente.");

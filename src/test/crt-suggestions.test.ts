@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCrtSuggestions, hazardSuggestion } from "@/lib/crt-suggestions";
+import { buildCrtSuggestions, compareCrtHazards, hazardSuggestion } from "@/lib/crt-suggestions";
 import type { ExtractedDoc, FileExtraction } from "@/lib/extraction-schema";
 const doc = (data: Partial<ExtractedDoc> = {}) => ({ items: [], freight_legs: [], referenced_documents: [], nfe_access_keys: [], ...data }) as ExtractedDoc;
 const file = (docType: FileExtraction["docType"], data: ExtractedDoc): FileExtraction => ({ docType, data, fileName: `${docType}.pdf` });
@@ -7,7 +7,7 @@ const suggest = (invoices: ExtractedDoc[], packings: ExtractedDoc[] = [], nfs: E
 describe("dados assertivos para inserir no CRT", () => {
   it("aproveita ONU 1950 e classe 2.3 explícitas mesmo quando CRT omite", () => {
     const r = suggest([doc({ items: [{ ncm: "2710.19.32", description: "294134 LOCTITE LB 8608 300ML - UNI" }] as ExtractedDoc["items"] })], [doc({ volumes: 7, packaging_description: "7 pallets" })], [doc({ un_number: "1950", risk_class: "2.3" })]);
-    expect(r[11]?.value).toBe("7 volumes (7 pallets)\nNCM 2710.19.32 — 294134 LOCTITE LB 8608 300ML - UNI\nONU 1950 · Classe de Risco 2.3");
+    expect(r[11]?.value).toBe("7 volumes (7 pallets)\nNCM 2710.19.32 — 294134 LOCTITE LB 8608 300ML - UNI\nONU 1950 · Classe 2.3 — consta na NF-e nf.pdf");
   });
   it("não escolhe classe conflitante para ONU 1950", () => {
     const r = hazardSuggestion([file("nf", doc({ un_number: "1950", risk_class: "2.3" })), file("invoice", doc({ un_number: "1950", risk_class: "3" }))]);
@@ -40,5 +40,20 @@ describe("dados assertivos para inserir no CRT", () => {
     const r = suggest([doc({ doc_number: "INV-10", issue_place: "São Paulo", issue_date: "01/12/2026" })]);
     expect(r[2]?.value).toBe("—");
     expect(r[7]?.value).toBe("—");
+  });
+});describe("Campo 11: ONU do CRT x NF-e", () => {
+  const nfs = ["932040", "932045", "932049", "932050"].map((n) => file("nf", doc({ doc_number: n, ...(n >= "932049" ? { un_number: "1133", risk_class: "3" } : {}) })));
+  it("caso real: 1133 sugerida com NF-e de origem; 3082 só a confirmar", () => {
+    const crt = doc({ items: [{ un_number: "3082", risk_class: "9" }, { un_number: "1133", risk_class: "3" }] as ExtractedDoc["items"] });
+    const r = compareCrtHazards([file("crt", crt), ...nfs]);
+    expect(r.value).toBe("ONU 1133 · Classe 3 — consta no CRT e nas NF-e 932049 e 932050");
+    expect(r.note).toContain("ONU 3082 · Classe 9: declarada no Campo 11 do CRT, mas não consta em nenhuma NF-e anexada (932040 a 932050)");
+    expect(r.status).toBe("ok");
+    expect(buildCrtSuggestions({ crt, invoices: [], packings: [], nfs: nfs.map((f) => f.data), extractions: [file("crt", crt), ...nfs] })[11]?.value).not.toContain("3082");
+  });
+  it("ONU na NF-e ausente do CRT é divergente e sugerida", () => {
+    const r = compareCrtHazards([file("crt", doc()), ...nfs]);
+    expect(r.status).toBe("div");
+    expect(r.value).toBe("ONU 1133 · Classe 3 — consta nas NF-e 932049 e 932050");
   });
 });

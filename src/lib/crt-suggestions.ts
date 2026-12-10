@@ -30,6 +30,57 @@ export function hazardSuggestion(extractions: FileExtraction[]): FieldSuggestion
   return { value, note: [conflict && "Classes de risco conflitantes: confirmar a classe correta antes de inserir no CRT.", incomplete && "Declaração incompleta ou classe inválida: confirmar o dado faltante, sem inferir.", !pairs.size && "Confirmar Número da ONU e Classe de Risco na documentação do produto; ausência não comprova carga não perigosa."].filter(Boolean).join(" ") };
 }
 
+export type CrtHazardComparison = { value: string; note: string; status: "ok" | "warn" | "div"; hasCrt: boolean };
+const hazardPairs = (e: FileExtraction) => {
+  const items = e.data.items.filter((i) => i.un_number || i.risk_class);
+  return (items.length ? items : [e.data]).map((d) => ({
+    un: (d.un_number ?? "").trim().replace(/^(UN|ONU)\s*[:.-]?\s*/i, ""),
+    risk: (d.risk_class ?? "").trim().replace(/^(classe|class)\s*[:.-]?\s*/i, "").replace(",", "."),
+  })).filter((p) => /^\d{4}$/.test(p.un));
+};
+const docLabel = (e: FileExtraction) => e.data.doc_number?.trim() || e.fileName;
+const listNfs = (nums: string[]) => {
+  const sorted = [...new Set(nums)].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+  return sorted.length > 2 && sorted.every((n) => /^\d+$/.test(n)) ? `${sorted[0]} a ${sorted[sorted.length - 1]}` : sorted.join(", ");
+};
+const joinNfs = (nums: string[]) => nums.length > 1 ? `${nums.slice(0, -1).join(", ")} e ${nums[nums.length - 1]}` : nums[0] ?? "";
+
+/** Campo 11: each CRT ONU against NF-e/Invoices. CRT-only ONUs stay out of the suggestion ("A confirmar"); NF-only ONUs are divergent and suggested. */
+export function compareCrtHazards(extractions: FileExtraction[]): CrtHazardComparison {
+  const base = extractions.filter((e) => !e.cce);
+  const crt = base.filter((e) => e.docType === "crt");
+  const sources = base.filter((e) => e.docType === "nf" || e.docType === "invoice");
+  const crtMap = new Map<string, string>(), srcMap = new Map<string, { risk: Set<string>; docs: string[] }>();
+  for (const e of crt) for (const p of hazardPairs(e)) if (!crtMap.get(p.un)) crtMap.set(p.un, p.risk);
+  for (const e of sources) for (const p of hazardPairs(e)) {
+    const r = srcMap.get(p.un) ?? { risk: new Set<string>(), docs: [] };
+    if (p.risk) r.risk.add(p.risk);
+    if (!r.docs.includes(docLabel(e))) r.docs.push(docLabel(e));
+    srcMap.set(p.un, r);
+  }
+  const allNfs = listNfs(sources.filter((e) => e.docType === "nf").map(docLabel));
+  const isNf = (d: string) => sources.some((e) => e.docType === "nf" && docLabel(e) === d);
+  const kind = (docs: string[]) => docs.every(isNf) ? (docs.length > 1 ? "nas NF-e" : "na NF-e") : "nos documentos";
+  const cls = (r: string | undefined) => r ? ` · Classe ${r}` : "";
+  const values: string[] = [], notes: string[] = [];
+  let status: CrtHazardComparison["status"] = "ok";
+  for (const [un, risk] of crtMap) {
+    const src = srcMap.get(un);
+    if (src) {
+      const srcRisk = [...src.risk];
+      values.push(`ONU ${un}${cls(risk || srcRisk[0])} — consta no CRT e ${kind(src.docs)} ${joinNfs(src.docs)}`);
+      if (risk && srcRisk.length && srcRisk.some((r) => r !== risk)) { status = "div"; notes.push(`ONU ${un}: classe ${risk} no CRT e ${srcRisk.join(" / ")} ${kind(src.docs)} ${joinNfs(src.docs)}. Confirmar a classe correta.`); }
+    } else notes.push(`A confirmar — ONU ${un}${cls(risk)}: declarada no Campo 11 do CRT, mas não consta em nenhuma ${allNfs ? `NF-e anexada (${allNfs})` : "NF-e/fatura anexada"}. Confirmar na FISPQ/fatura antes de manter no CRT.`);
+  }
+  for (const [un, src] of srcMap) if (!crtMap.has(un)) {
+    status = "div";
+    const r = [...src.risk];
+    values.push(`ONU ${un}${cls(r.length === 1 ? r[0] : undefined)} — consta ${kind(src.docs)} ${joinNfs(src.docs)}`);
+    notes.push(`ONU ${un}${cls(r.length === 1 ? r[0] : undefined)}: consta ${kind(src.docs)} ${joinNfs(src.docs)}, mas não está declarada no Campo 11 do CRT.`);
+  }
+  return { value: values.join("\n"), note: notes.join(" "), status, hasCrt: crt.length > 0 };
+}
+
 /** Copy-ready values shared by coverage, rectification and draft; instructions live in note only. */
 export function buildCrtSuggestions({ crt, invoices, packings, nfs, extractions }: { crt: ExtractedDoc | null; invoices: ExtractedDoc[]; packings: ExtractedDoc[]; nfs: ExtractedDoc[]; extractions: FileExtraction[] }): Record<number, FieldSuggestion> {
   const result: Record<number, FieldSuggestion> = {};
@@ -51,7 +102,8 @@ export function buildCrtSuggestions({ crt, invoices, packings, nfs, extractions 
   const packaging = Object.keys(composition).length ? compositionText(composition) : unique(packings.map((d) => d.packaging_description)).join("; ");
   const itemDocs = invoices.some((d) => d.items.length) ? invoices : nfs.some((d) => d.items.length) ? nfs : packings;
   const itemLines = unique(itemDocs.flatMap((d) => d.items.map((item) => [item.ncm && `NCM ${item.ncm}`, cleanDescription(item.description)].filter(Boolean).join(" — "))));
-  const hazard = hazardSuggestion(extractions);
+  const cmp = compareCrtHazards(extractions);
+  const hazard = cmp.hasCrt && (cmp.value || cmp.note) ? cmp : hazardSuggestion(extractions);
   put(11, [volumes != null ? `${fmt(volumes, 0)} volumes${packaging ? ` (${packaging})` : ""}` : packaging, ...itemLines, hazard.value].filter(Boolean).join("\n"), hazard.note);
   const gross = total(packings, "gross_weight_kg"), net = total(packings, "net_weight_kg"), cbm = total(packings, "cbm");
   put(12, [gross != null && `P.B. ${fmt(gross, 3)} kg`, net != null && `P.L. ${fmt(net, 3)} kg`].filter(Boolean).join(" · "), gross == null || net == null ? "Confirmar os pesos ausentes nos Packing Lists; o texto contém apenas os pesos extraídos." : "");
