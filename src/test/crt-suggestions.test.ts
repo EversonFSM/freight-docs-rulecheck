@@ -67,3 +67,11 @@ describe("Campo 11: sugestão de volume e conteúdo", () => {
     expect(r[11]?.note).toContain("96 tambores");
   });
 });
+
+
+describe("Campo 17: sugestão sem duplicidade", () => {
+  it("mantém FATURAS 9912163175 uma única vez quando a fatura já está citada", () => {
+    const r = suggest([doc({ doc_number: "9912163175" })], [], [], doc({ referenced_documents: ["FATURAS 9912163175"] }));
+    expect(r[17]?.value).toBe("FATURAS 9912163175");
+  });
+});

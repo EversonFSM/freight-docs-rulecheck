@@ -3,6 +3,7 @@ import { cleanDescription } from "./crt-draft";
 import { reconcilePackaging } from "./packaging";
 import { distinctParties } from "./party-names";
 import { checkCampo14, normalizeCurrency, reconcileGoodsValue } from "./goods-value";
+import { suggestInvoiceRefs } from "./invoice-refs";
 
 export type FieldSuggestion = { value: string; note: string };
 const fmt = (v: number, digits = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -126,7 +127,7 @@ export function buildCrtSuggestions({ crt, invoices, packings, nfs, extractions 
   const netMoney = money(expected16, cur);
   put(16, monetaryConflict || !netMoney ? null : [crt?.goods_value_incoterm ?? inc, netMoney].filter(Boolean).join(" "), monetaryConflict ? "Moedas ou Incoterms conflitantes nas Invoices: confirmar antes de preencher." : "");
   put(15, [crt?.freight_payment === "collect" ? "Freight Collect" : crt?.freight_payment === "prepaid" ? "Freight Prepaid" : "", money(crt?.freight_total, crt?.freight_currency)].filter(Boolean).join(" · "));
-  put(17, unique([...(crt?.referenced_documents ?? []), ...invoices.map((d) => d.doc_number)]).join(", "));
+  put(17, suggestInvoiceRefs(crt?.referenced_documents ?? [], invoices.map((d) => d.doc_number)));
   const exits = unique(docs.map((d) => d.customs_exit)), borders = unique(docs.map((d) => d.customs_border));
   put(18, exits.length > 1 || borders.length > 1 ? null : unique([exits[0] ?? crt?.customs_exit, borders[0] ?? crt?.customs_border]).join(" / "), exits.length > 1 || borders.length > 1 ? "Aduanas conflitantes nos documentos: confirmar o ponto correto." : "");
   put(19, money(crt?.freight_external, crt?.freight_currency));

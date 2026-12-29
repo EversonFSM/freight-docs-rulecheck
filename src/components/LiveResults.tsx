@@ -3,7 +3,7 @@ import { buildCrtSuggestions, compareCrtHazards } from "@/lib/crt-suggestions";
 import { reconcileCrtDates } from "@/lib/crt-dates";
 import { buildCrtCoverage } from "@/lib/crt-fields";
 import { cceRegistered, cceCorrections, linkCce, applyCce } from "@/lib/cce";
-import { missingInvoiceRefs } from "@/lib/invoice-refs";
+import { missingInvoiceRefs, suggestInvoiceRefs } from "@/lib/invoice-refs";
 import { useState, type ReactNode } from "react";
 import {
   AlertTriangle, CheckCircle2, Link2, MapPin, Building2, Truck, PackageCheck,
@@ -166,7 +166,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     { campo: 14, nome: "Valor da Mercadoria e Moeda (Incoterm)", atual: `${crt.incoterm ?? "—"} ${crt.currency ?? ""} ${n(crt.total_value, 2)}`, sugerido: c14.net ? `${crt.incoterm ?? "—"} ${currency} ${n(c14.expected, 2)}` : `${incoterms[0] ?? "—"} ${currency} ${n(invVal, 2)}`, motivo: c14.net ? `Valor líquido (${crt.incoterm}) igual ao total das Invoices menos frete e seguro destacados.` : "Valor/Incoterm diverge das faturas.", status: worst([sValCrt, sInc]) },
     { campo: 15, nome: "Frete / Custos a pagar (Incoterm)", atual: `${payTxt} · ${fCur} ${n(crt.freight_total, 2)}`, sugerido: incCheck.expected, motivo: `${incCheck.detail} ${incCheck.action}`, status: incCheck.status },
     { campo: 16, nome: "Declaração do Valor das Mercadorias", atual: `${crt.goods_value_incoterm ?? "—"} ${crt.goods_value_currency ?? ""} ${n(crt.goods_value_declared, 2)}`, sugerido: `${crt.goods_value_incoterm ?? incoterms[0] ?? "—"} ${crt.goods_value_currency ?? currency} ${n(gv.expected, 2)}`, motivo: gv.detail, status: gv.status },
-    { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: [...new Set([...crt.referenced_documents, ...missingRefs])].join(", ") || "—", motivo: `Faltam números de Commercial Invoice: ${missingRefs.join(", ")}.`, status: sRefs },
+    { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: suggestInvoiceRefs(crt.referenced_documents, inv.map((d) => d.doc_number)) || "—", motivo: missingRefs.length ? `Faltam números de Commercial Invoice: ${missingRefs.join(", ")}.` : "Todas as Commercial Invoices estão referenciadas pelo número.", status: sRefs },
     { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn", lbl: TO_CONFIRM_LABEL },
     ...dateFields.filter((f) => f.campo === 21),
     { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: frSuggested, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" ") || fr.toConfirm.join(" "), status: sFreight, lbl: sFreight === "warn" ? TO_CONFIRM_LABEL : undefined },
