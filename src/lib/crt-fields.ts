@@ -1,5 +1,6 @@
 import type { ExtractedDoc } from "./extraction-schema";
 import { fullestName, partyKey, sameParty, taxIds } from "./party-names";
+import { crtDateFieldText } from "./crt-dates";
 
 // Cobertura dos 24 campos do CRT (padrão ALADI). Browser-safe e puro.
 export type CoverageStatus = "ok" | "warn" | "div";
@@ -24,7 +25,7 @@ export function buildCrtCoverage(crt: ExtractedDoc, invoices: ExtractedDoc[], kn
   const n = (v: number | null | undefined) => (v == null ? "" : v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const values: Record<number, string> = {
     1: txt(crt.exporter), 2: txt(crt.doc_number), 3: txt(crt.carrier), 4: txt(crt.importer), 5: txt(crt.consignee), 6: txt(crt.notify_party),
-    7: txt(crt.issue_place) || [crt.origin, crt.issue_date].filter(Boolean).join(" · "), 8: txt(crt.pickup_place_date), 9: txt(crt.delivery_place_deadline) || txt(crt.destination),
+    7: crtDateFieldText(crt, 7), 8: txt(crt.pickup_place_date), 9: txt(crt.delivery_place_deadline) || txt(crt.destination),
     10: txt(crt.successive_carriers), 11: txt(crt.packaging_description) || crt.items.map((i) => i.description).filter(Boolean).join("; "),
     12: crt.gross_weight_kg != null || crt.net_weight_kg != null ? `P.B. ${crt.gross_weight_kg ?? "—"} kg · P.L. ${crt.net_weight_kg ?? "—"} kg` : "",
     13: crt.cbm != null ? `${crt.cbm} m³` : "", 14: crt.total_value != null ? `${crt.incoterm ?? ""} ${crt.currency ?? ""} ${n(crt.total_value)}`.trim() : "",
@@ -32,8 +33,8 @@ export function buildCrtCoverage(crt: ExtractedDoc, invoices: ExtractedDoc[], kn
     16: crt.goods_value_declared != null ? `${crt.goods_value_incoterm ?? ""} ${crt.goods_value_currency ?? ""} ${n(crt.goods_value_declared)}`.trim() : "",
     17: crt.referenced_documents.join(", "), 18: [crt.customs_exit, crt.customs_border].filter(Boolean).join(" / "),
     19: crt.freight_external != null ? `${crt.freight_currency ?? ""} ${n(crt.freight_external)}`.trim() : "",
-    20: crt.cod_value != null ? n(crt.cod_value) : "", 21: txt(crt.sender_signature), 22: txt(crt.itinerary) || crt.freight_legs.map((l) => l.description).filter(Boolean).join(" + "),
-    23: txt(crt.carrier_signature), 24: txt(crt.consignee_signature),
+    20: crt.cod_value != null ? n(crt.cod_value) : "", 21: crtDateFieldText(crt, 21), 22: txt(crt.itinerary) || crt.freight_legs.map((l) => l.description).filter(Boolean).join(" + "),
+    23: crtDateFieldText(crt, 23), 24: crtDateFieldText(crt, 24),
   };
   const party = (campo: 1 | 4) => {
     const field = campo === 1 ? "exporter" : "importer";

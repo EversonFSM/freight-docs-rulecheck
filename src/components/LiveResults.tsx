@@ -1,5 +1,6 @@
 import { checkCampo14, incotermAgreement } from "@/lib/goods-value";
 import { buildCrtSuggestions, compareCrtHazards } from "@/lib/crt-suggestions";
+import { reconcileCrtDates } from "@/lib/crt-dates";
 import { buildCrtCoverage } from "@/lib/crt-fields";
 import { cceRegistered, cceCorrections, linkCce, applyCce } from "@/lib/cce";
 import { missingInvoiceRefs } from "@/lib/invoice-refs";
@@ -154,8 +155,11 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     { campo: 3, label: "DU-E", nome: "Peso Líquido (kg)", atual: `P.L. ${n(dueDoc.net_weight_kg, 3)} kg`, sugerido: `P.L. ${n(plNet, 3)} kg`, motivo: "Peso líquido da DU-E diverge da soma dos Packing Lists.", status: cmp(plNet, dueDoc.net_weight_kg) },
   ] : [];
   const suggestions = buildCrtSuggestions({ crt, invoices: inv, packings: pl, nfs: nf, extractions });
+  const dateChecks = crt ? reconcileCrtDates(crt, inv) : [];
+  const dateFields: CrtField[] = dateChecks.map((d) => ({ campo: d.campo, nome: d.nome, atual: d.atual, sugerido: d.sugerido, motivo: d.motivo, status: d.status }));
   const rawFields: CrtField[] = crt ? [
     { campo: 3, nome: "Transportador", atual: crt.carrier ?? "—", sugerido: sCarrier === "ok" ? crt.carrier ?? "—" : `Validar entre ${[crt.carrier, ...plCarriers].filter(Boolean).join(" e ")}`, motivo: "Transportadora do CRT difere da indicada nos romaneios.", status: sCarrier },
+    ...dateFields.filter((f) => f.campo === 7),
     { campo: 11, nome: "Volumes, Mercadorias, NCM, ONU e Classe de Risco", atual: `${n(crt.volumes)} volumes (${pack.crText}) — NCM ${crt.items.map((i) => i.ncm).filter(Boolean).join(", ") || "—"} · ${hazardText("crt")}${items.filter((i) => i.descCheck?.crt).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descCheck!.crt}`).join("")}`, sugerido: `${n(plVol)} volumes (${pack.suggested}) — NCM ${items.map((i) => i.ncm).join(", ") || "—"} · ${hazards.status === "ok" ? hazardText("crt") : hazards.action}${items.filter((i) => i.descCheck?.commercial).map((i) => `\nMercadoria NCM ${i.ncm}: ${i.descDiv ? i.descCheck!.commercial : i.descCheck!.crt}`).join("")}`, motivo: `Volumes ou NCMs não coincidem com faturas/romaneios. ${sPack !== "ok" ? pack.detail + " " : ""}${!hzUseCmp && hazards.status !== "ok" ? hazards.detail : ""}${items.filter((i) => i.descDiv).map((i) => ` Descrição da mercadoria (NCM ${i.ncm}) no CRT "${i.descCheck!.crt}" diverge da ${i.descCheck!.source === "invoice" ? "Invoice" : "NF-e"} "${i.descCheck!.commercial}".`).join("")}`, status: worst([sVol, sPack, hzStatus, items.some((i) => i.descDiv) ? "div" : "ok", items.some((i) => i.s === "div" || !("crt" in i.qty)) ? "warn" : "ok"]) },
     { campo: 12, nome: "Peso Bruto e Peso Líquido (kg)", atual: `P.B. ${n(crt.gross_weight_kg, 3)} kg · P.L. ${n(crt.net_weight_kg, 3)} kg`, sugerido: `P.B. ${n(plGross, 3)} kg · P.L. ${n(plNet, 3)} kg`, motivo: "Pesos divergem da soma dos Packing Lists.", status: worst([sGross, sNet]) },
     { campo: 13, nome: "Volume em m³ (Cubagem)", atual: `${n(crt.cbm, 5)} m³`, sugerido: `${n(plCbm, 5)} m³`, motivo: "Cubagem diverge da soma dos Packing Lists.", status: sCbm },
@@ -164,9 +168,12 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     { campo: 16, nome: "Declaração do Valor das Mercadorias", atual: `${crt.goods_value_incoterm ?? "—"} ${crt.goods_value_currency ?? ""} ${n(crt.goods_value_declared, 2)}`, sugerido: `${crt.goods_value_incoterm ?? incoterms[0] ?? "—"} ${crt.goods_value_currency ?? currency} ${n(gv.expected, 2)}`, motivo: gv.detail, status: gv.status },
     { campo: 17, nome: "Documentos Anexos", atual: crt.referenced_documents.join(", ") || "—", sugerido: [...new Set([...crt.referenced_documents, ...missingRefs])].join(", ") || "—", motivo: `Faltam números de Commercial Invoice: ${missingRefs.join(", ")}.`, status: sRefs },
     { campo: 18, nome: "Formalidades de Alfândega (fronteira)", atual: `${customs || "—"} · ${borderTxt}`, sugerido: customs ? borderTxt : "Informar aduana de saída/fronteira", motivo: customs && !fr.border.country ? "Aduana informada, mas o ponto de fronteira não foi reconhecido entre as passagens Brasil x AR/UY/PY/BO/CL." : "Aduana de saída/fronteira não identificada.", status: customs && fr.border.country ? "ok" : "warn", lbl: TO_CONFIRM_LABEL },
+    ...dateFields.filter((f) => f.campo === 21),
     { campo: 22, nome: "Declarações e Observações (Memória de cálculo do frete)", atual: `${legsTxt} = ${fCur} ${n(legsSum, 2)}`, sugerido: frSuggested, motivo: [sFreightTotal !== "ok" && fr.totalDetail, sFreightExt !== "ok" && fr.externalDetail].filter(Boolean).join(" ") || fr.toConfirm.join(" "), status: sFreight, lbl: sFreight === "warn" ? TO_CONFIRM_LABEL : undefined },
+    ...dateFields.filter((f) => f.campo === 23 || f.campo === 24),
   ] : [];
   const fields: CrtField[] = rawFields.map((f) => {
+    if (f.campo === 7 || f.campo === 21 || f.campo === 23 || f.campo === 24) return f;
     const suggestion = suggestions[f.campo];
     const payment = f.campo === 15 && incCheck.expected !== "—" && !incCheck.expected.startsWith("Exclusivo") ? incCheck.expected : null;
     const suggestedValue = payment ? [payment, crt?.freight_total != null ? `${normalizeCurrency(fCur) ?? fCur} ${n(crt.freight_total, 2)}`.trim() : ""].filter(Boolean).join(" · ") : suggestion?.value;
@@ -189,6 +196,7 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
     add(sValCrt, "Valor da mercadoria", `Memória de cálculo: ${eq14}.`, sValCrt === "ok" ? "Nenhuma ação necessária." : "Retificar o Campo 14.");
     add(gv.status, "Valor declarado (Campo 16) x Invoice (frete e seguro)", `Memória de cálculo: ${eq16}. ${gv.detail}`, gv.action);
     add(sCarrier, "Transportadora", `CRT: ${crt.carrier ?? "—"} · Romaneios: ${plCarriers.join(", ") || "—"}.`, sCarrier === "ok" ? "Nenhuma ação necessária." : "Confirmar a transportadora responsável.");
+    for (const d of dateChecks) if (d.status !== "ok") add(d.status, `Data do CRT — Campo ${d.campo}`, `No CRT: ${d.atual}. ${d.motivo}`, d.status === "div" ? `Retificar o Campo ${d.campo} com a data da Commercial Invoice.` : `Confirmar a data do Campo ${d.campo} no CRT e na fatura.`);
     add(sRefs, "Documentos anexos (Campo 17)", missingRefs.length ? `Número(s) de Commercial Invoice ausente(s) no Campo 17: ${missingRefs.join(", ")} (Shipment No., SO/PO/DN/Delivery não substituem a fatura).` : "Todas as Commercial Invoices estão referenciadas pelo número.", missingRefs.length ? "Incluir o número da Commercial Invoice no Campo 17." : "Nenhuma ação necessária.");
     add(incCheck.status, `Matriz Incoterms 2020 — ${incCheck.title}`, incCheck.detail, incCheck.action);
     add(sFreight, "Frete: Campos 15, 18, 19 e 22", `Fronteira (Campo 18): ${borderTxt}. Campo 22: ${legsTxt} (soma ${fCur} ${n(legsSum, 2)}). ${fr.totalDetail} ${fr.externalDetail}${fr.toConfirm.length ? ` Sem respaldo documental: ${fr.toConfirm.join(" ")}` : ""}`, sFreight === "ok" ? "Nenhuma ação necessária." : sFreight === "div" ? "Conferir a memória de cálculo do frete e retificar o Campo 15, 19 ou 22." : "Confirmar com o transportador a memória de cálculo do Campo 22 e os valores dos Campos 15 e 19 antes de aprovar.");
@@ -307,7 +315,8 @@ export function LiveResults({ extractions, errors, onReset, submittedCounts, mod
       {mode === "draft" && <CrtDraftPanel fields={crtDraft} title={title} hasCrt={false} />}
       {mode === "audit" && coverage.length > 0 && <CrtFieldsAudit cards={coverage.map((c) => {
         const f = fields.find((x) => x.campo === c.campo);
-        if (f && f.status !== "ok") return { ...c, atual: f.atual, sugerido: f.sugerido, motivo: f.motivo };
+        const isDate = c.campo === 7 || c.campo === 21 || c.campo === 23 || c.campo === 24;
+        if (f && (f.status !== "ok" || isDate)) return { ...c, atual: f.atual, sugerido: f.sugerido, motivo: f.motivo };
         const suggestion = suggestions[c.campo];
         return { ...c, atual: c.valor, sugerido: c.status === "ok" ? c.valor : suggestion?.value ?? "—", motivo: [c.nota, suggestion?.note].filter(Boolean).join(" ") };
       })} />}

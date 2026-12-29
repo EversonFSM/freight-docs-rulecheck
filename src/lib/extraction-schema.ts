@@ -66,8 +66,14 @@ export type ExtractedDoc = {
   successive_carriers?: string | null;
   cod_value?: number | null;
   sender_signature?: string | null;
+  /** CRT Campo 21: data da assinatura, separada do nome/texto. */
+  sender_signature_date?: string | null;
   carrier_signature?: string | null;
+  /** CRT Campo 23: data da assinatura, separada do nome/texto. */
+  carrier_signature_date?: string | null;
   consignee_signature?: string | null;
+  /** CRT Campo 24: data da assinatura, separada do nome/texto. */
+  consignee_signature_date?: string | null;
   items: ExtractedItem[];
 };
 

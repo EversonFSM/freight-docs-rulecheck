@@ -1,3 +1,4 @@
+- [x] Conferir datas do CRT nos Campos 7, 21, 23 e 24 contra a Commercial Invoice mais recente, preservar o local do Campo 7 e incluir as correções na minuta; 6 testes novos, 228 testes passaram e o caso foi verificado na tela com documentos simulados.
 - [x] Habilitar arrasta e solta com destaque, validação de PDF/imagem e substituição nos slots de /crt-mic; 5 testes passaram e comportamento verificado na tela sem erros no console.
 - [x] Retirar MIC e espelhamento da auditoria de Importação; 19 testes passaram e a tela confirmou quatro anexos e laudo sem aviso MIC com extrações simuladas, preservando Exportação e /crt-mic.
 - [x] Conferir CRT Campo 14 em CIP com MIC Campos 27 + 28 + 29, sem presumir valores ausentes ou converter moedas; memória completa no laudo, 16 testes passaram e três estados verificados na tela com leituras simuladas.
