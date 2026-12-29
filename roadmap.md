@@ -31,3 +31,4 @@
 - [x] Simplificar VMCV/VMLE e marcar Conforme quando referências disponíveis em USD conferirem; 151 testes passaram e os estados Conforme/Divergente/Atenção foram verificados na tela com extrações simuladas.
 - [x] Deixar os valores sugeridos selecionáveis e adicionar cópia individual nos cards de retificação e do Draft; 159 testes passaram e cópia verificada nos dois modos com leituras simuladas, no celular e na impressão.
 - [x] Campo 11: ONU do CRT x NF-e/faturas — sem respaldo fica "A confirmar" no Apontamento, fora do Sugerido; 214 testes passaram.
+- [x] Campo 11: distinguir volumes externos de conteúdo (pallets/tambores, racks/pacotes, caixas etc.); Conforme com nota e sugestão “contendo”, unidades soltas omitidas divergentes e relação indeterminada em Atenção; 222 testes passaram e build OK.

@@ -1,6 +1,6 @@
 import type { ExtractedDoc, FileExtraction } from "./extraction-schema";
 import { cleanDescription } from "./crt-draft";
-import { compositionText, packageComposition } from "./packaging";
+import { reconcilePackaging } from "./packaging";
 import { distinctParties } from "./party-names";
 import { checkCampo14, normalizeCurrency, reconcileGoodsValue } from "./goods-value";
 
@@ -98,13 +98,13 @@ export function buildCrtSuggestions({ crt, invoices, packings, nfs, extractions 
     agreed(campo, sources.map((d) => typeof d[field] === "string" ? String(d[field]) : null), typeof crt?.[field] === "string" ? String(crt[field]) : null);
   }
   const volumes = total(packings, "volumes");
-  const composition = packageComposition(packings);
-  const packaging = Object.keys(composition).length ? compositionText(composition) : unique(packings.map((d) => d.packaging_description)).join("; ");
+  const pack = reconcilePackaging(packings, crt);
+  const packaging = pack.suggested === "espécie não informada" ? "" : pack.suggested;
   const itemDocs = invoices.some((d) => d.items.length) ? invoices : nfs.some((d) => d.items.length) ? nfs : packings;
   const itemLines = unique(itemDocs.flatMap((d) => d.items.map((item) => [item.ncm && `NCM ${item.ncm}`, cleanDescription(item.description)].filter(Boolean).join(" — "))));
   const cmp = compareCrtHazards(extractions);
   const hazard = cmp.hasCrt && (cmp.value || cmp.note) ? cmp : hazardSuggestion(extractions);
-  put(11, [volumes != null ? `${fmt(volumes, 0)} volumes${packaging ? ` (${packaging})` : ""}` : packaging, ...itemLines, hazard.value].filter(Boolean).join("\n"), hazard.note);
+  put(11, [volumes != null ? `${fmt(volumes, 0)} volumes${packaging ? ` (${packaging})` : ""}` : packaging, ...itemLines, hazard.value].filter(Boolean).join("\n"), [pack.note, hazard.note].filter(Boolean).join(" "));
   const gross = total(packings, "gross_weight_kg"), net = total(packings, "net_weight_kg"), cbm = total(packings, "cbm");
   put(12, [gross != null && `P.B. ${fmt(gross, 3)} kg`, net != null && `P.L. ${fmt(net, 3)} kg`].filter(Boolean).join(" · "), gross == null || net == null ? "Confirmar os pesos ausentes nos Packing Lists; o texto contém apenas os pesos extraídos." : "");
   put(13, cbm != null ? `${fmt(cbm, 5)} m³` : null);

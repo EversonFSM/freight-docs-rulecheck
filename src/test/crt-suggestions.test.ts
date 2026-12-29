@@ -57,3 +57,13 @@ describe("dados assertivos para inserir no CRT", () => {
     expect(r.value).toBe("ONU 1133 · Classe 3 — consta nas NF-e 932049 e 932050");
   });
 });
+
+describe("Campo 11: sugestão de volume e conteúdo", () => {
+  it("sugere pallets contendo tambores, sem somar as espécies", () => {
+    const pl = doc({ volumes: 24, packaging_description: "24 PALLETS · 96 TAMBORES\nEMBALAJE / PACKING: 24 PALLETS" });
+    const crt = doc({ volumes: 24, packaging_description: "SON 24 PALLETS DE MADERA QUE DICEN CONTENER LOCTITE" });
+    const r = buildCrtSuggestions({ crt, invoices: [], packings: [pl], nfs: [], extractions: [file("crt", crt), file("packing", pl)] });
+    expect(r[11]?.value).toBe("24 volumes (24 pallets contendo 96 tambores)");
+    expect(r[11]?.note).toContain("96 tambores");
+  });
+});
